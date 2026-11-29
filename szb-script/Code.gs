@@ -839,6 +839,7 @@ function korrekcioMent_(en, k) {
   if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(honap)) hiba_('Hibás hónap.');
   const ervenyes = {};
   sorok_('Munkatársak').forEach(function (m) { ervenyes[m.id] = true; });
+  ervenyes._BL = true;   // Felber BL összesen (csapatbontás nélküli havi korrekció)
   function szam(v) {
     const t = String(v == null ? '' : v).replace(/\s/g, '').replace(',', '.');
     if (t === '') return '';
