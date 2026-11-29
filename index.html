@@ -67,10 +67,12 @@ var API = "";
   h1.title { font-size: clamp(1.9rem, 5vw, 2.8rem); letter-spacing: -.03em; line-height: 1.05; margin: 0; }
   .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
   .tabs { display: inline-flex; background: var(--card); border-radius: 999px; padding: 4px; gap: 2px; }
+  .tabs a.tab-link { padding: 8px 16px; border-radius: 999px; font-weight: 600; color: var(--muted); text-decoration: none; display: inline-flex; align-items: center; }
+  .tabs a.tab-link:hover { color: var(--ink); }
   .tabs button { border: 0; background: transparent; padding: 8px 16px; border-radius: 999px; cursor: pointer; font-weight: 600; color: var(--muted); }
   .tabs button[aria-selected="true"] { background: var(--accent-grad); color: var(--accent-ink); }
   .tabs { max-width: 100%; flex-wrap: wrap; }
-  @media (max-width: 700px) { .tabs { border-radius: 20px; } .tabs button { padding: 8px 12px; } }
+  @media (max-width: 700px) { .tabs { border-radius: 20px; } .tabs button, .tabs a.tab-link { padding: 8px 12px; } }
   select.q { background: var(--card); border: 0; border-radius: 999px; padding: 10px 14px; font-weight: 600; cursor: pointer; }
   .kilep { background: transparent; border: 1px solid var(--line); border-radius: 999px; padding: 9px 14px; cursor: pointer; color: var(--muted); font-weight: 600; }
   .kilep:hover { color: var(--ink); border-color: var(--muted); }
@@ -459,7 +461,7 @@ var API = "";
     .pl-teams .m-side { gap: 14px; min-width: 0; }
     .pl-teams .m-side > div { min-width: 0; }
     .members li.r-tag { grid-template-columns: minmax(0, 1fr); }
-    .tabs button { padding: 8px 12px; }
+    .tabs button, .tabs a.tab-link { padding: 8px 12px; }
   }
   @media (prefers-reduced-motion: reduce) { .bar .fill, .reveal, .skeleton { transition: none; animation: none; } }
 </style>
@@ -614,7 +616,7 @@ var GOOGLE_CLIENT_ID = "999225694231-2mss6tomkc726fute26bc5krj9l94qb4.apps.googl
       <p class="eyebrow">Felber BL</p>
       <h1 class="title">Eredményjelző</h1>
     </div>
-    <div class="controls"><div class="controls" id="controls"></div><a class="kilep szb" href="telefonparty.html">📞 Telefonparty</a><a class="kilep szb mt-gomb" href="szb.html">👥 Munkatársak</a><button class="kilep mt-gomb" id="vzGomb" type="button" hidden>👔 Vezetői</button><button class="kilep" id="kilep" type="button">Kilépés</button></div>
+    <div class="controls"><div class="controls" id="controls"></div><a class="kilep szb mt-gomb" href="szb.html">👥 Munkatársak</a><button class="kilep mt-gomb" id="vzGomb" type="button" hidden>👔 Vezetői</button><button class="kilep" id="kilep" type="button">Kilépés</button></div>
   </header>
   <main id="app" aria-live="polite">
     <div class="grid kpis"><div class="skeleton"></div><div class="skeleton"></div><div class="skeleton"></div></div>
@@ -855,7 +857,8 @@ var GOOGLE_CLIENT_ID = "999225694231-2mss6tomkc726fute26bc5krj9l94qb4.apps.googl
         '<button role="tab" data-n="pipeline" aria-selected="' + (nezet === "pipeline") + '">📈 Havi teljesítmények</button>' +
         (vanMeres ? '<button role="tab" data-n="meres" aria-selected="' + (nezet === "meres") + '">📏 Fiókvezetői mérés</button>' : "") +
         (vanBd ? '<button role="tab" data-n="bedolgozas" aria-selected="' + (nezet === "bedolgozas") + '">🧩 Bedolgozás</button>' : "") +
-        '<button role="tab" data-n="csapatfa" aria-selected="' + (nezet === "csapatfa") + '">🌳 Csapatfa</button></div>' +
+        '<button role="tab" data-n="csapatfa" aria-selected="' + (nezet === "csapatfa") + '">🌳 Csapatfa</button>' +
+        '<a class="tab-link" href="telefonparty.html">📞 Telefonparty</a></div>' +
       (d.lapok && d.lapok.length > 1 && nezet !== "pipeline" && nezet !== "csapatfa" && nezet !== "meres" && nezet !== "bedolgozas" && nezet !== "vezetoi" ? '<select class="q" id="lap" aria-label="Negyedév">' + d.lapok.map(function (l) { return '<option' + (l === d.lap ? " selected" : "") + ">" + esc(l) + "</option>"; }).join("") + "</select>" : "") +
       (nezet === "havi" ? '<div class="tabs" role="tablist" aria-label="Hónap">' + d.honapok.map(function (m, i) {
         return '<button role="tab" data-i="' + i + '" aria-selected="' + (i === S.honap) + '">' + esc(m.nev) + "</button>";
