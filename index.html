@@ -1764,9 +1764,9 @@ var GOOGLE_CLIENT_ID = "999225694231-2mss6tomkc726fute26bc5krj9l94qb4.apps.googl
       (ido != null && ido > 0 && ido < 1 ? '<span class="legend"><i></i> időarányos (' + szazalek(ido) + ")</span>" : "") +
       (ossz.vallalas ? '<span class="legend"><i class="v"></i> vállalás</span>' : "") + "</div>" +
       '<h2 class="elso">' + (NQ ? "Negyedéves teljesítmény – " : "Havi teljesítmények – ") + esc(cimke) + "</h2>" +
-      '<div class="tabs pl-al" role="tablist" aria-label="Havi teljesítmények nézet"><button role="tab" type="button" data-plal="elemzes" aria-selected="' + (PL.al !== "prezi" && !NQ) + '">📈 Elemzések</button>' +
-      '<button role="tab" type="button" data-plal="prezi" aria-selected="' + (PL.al === "prezi") + '">🤝 Prezik</button>' +
-      '<button role="tab" type="button" data-plal="negyedev" aria-selected="' + NQ + '">📅 Negyedév</button></div>';
+      '<div class="tabs pl-al" role="tablist" aria-label="Havi teljesítmények nézet"><button role="tab" type="button" data-plal="elemzes" aria-selected="' + (PL.al !== "prezi" && !NQ) + '">📈 Havi</button>' +
+      '<button role="tab" type="button" data-plal="negyedev" aria-selected="' + NQ + '">📅 Negyedév</button>' +
+      '<button role="tab" type="button" data-plal="prezi" aria-selected="' + (PL.al === "prezi") + '">🤝 Prezik</button></div>';
     if (PL.al === "prezi") return { vezerlo: vezerlo, html: html + preziNezet(mt, bent, kezd, veg, cimke) };
     if (PL.korrSzerk && PL.adat.admin && !egyedi && !NQ) html += korrSzerkeszto(csSor, termHoAdat(valTk).nev, KM._BL ? KM._BL[valTk] : null);
     if (PL.celSzerk && PL.adat.admin && !egyedi && !NQ) html += celSzerkeszto(csSor, termHoAdat(valTk).nev);
