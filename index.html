@@ -76,9 +76,11 @@ var API = "";
   .kilep:hover { color: var(--ink); border-color: var(--muted); }
   a.kilep { text-decoration: none; display: inline-flex; align-items: center; }
   a.kilep.szb { color: var(--accent-text); border-color: var(--accent); }
-  a.kilep.mt-gomb { background: var(--accent-grad); color: var(--accent-ink); border: 0; font-size: 1.2rem; font-weight: 800; padding: 15px 30px; border-radius: 16px; box-shadow: 0 6px 20px rgba(122,85,18,.55); text-decoration: none; }
-  a.kilep.mt-gomb:hover { color: var(--accent-ink); filter: brightness(1.08); transform: translateY(-1px); }
-  @media (max-width: 560px) { a.kilep.mt-gomb { order: -1; flex: 1 1 100%; text-align: center; font-size: 1.15rem; } }
+  .kilep.mt-gomb[hidden] { display: none; }
+  .kilep.mt-gomb.aktiv { outline: 3px solid var(--accent-text); outline-offset: 3px; }
+  a.kilep.mt-gomb, button.kilep.mt-gomb { background: var(--accent-grad); color: var(--accent-ink); border: 0; font-size: 1.2rem; font-weight: 800; padding: 15px 30px; border-radius: 16px; box-shadow: 0 6px 20px rgba(122,85,18,.55); text-decoration: none; }
+  a.kilep.mt-gomb:hover, button.kilep.mt-gomb:hover { color: var(--accent-ink); filter: brightness(1.08); transform: translateY(-1px); }
+  @media (max-width: 560px) { .kilep.mt-gomb { order: -1; flex: 1 1 100%; text-align: center; font-size: 1.15rem; } }
   .status { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: .85rem; margin: -8px 0 20px; flex-wrap: wrap; }
   .status button { background: transparent; border: 1px solid var(--line); border-radius: 999px; padding: 4px 12px; cursor: pointer; color: var(--muted); }
   .status button:hover { color: var(--ink); border-color: var(--muted); }
@@ -612,7 +614,7 @@ var GOOGLE_CLIENT_ID = "999225694231-2mss6tomkc726fute26bc5krj9l94qb4.apps.googl
       <p class="eyebrow">Felber BL</p>
       <h1 class="title">Eredményjelző</h1>
     </div>
-    <div class="controls"><div class="controls" id="controls"></div><a class="kilep szb" href="telefonparty.html">📞 Telefonparty</a><a class="kilep szb mt-gomb" href="szb.html">👥 Munkatársak</a><button class="kilep" id="kilep" type="button">Kilépés</button></div>
+    <div class="controls"><div class="controls" id="controls"></div><a class="kilep szb" href="telefonparty.html">📞 Telefonparty</a><a class="kilep szb mt-gomb" href="szb.html">👥 Munkatársak</a><button class="kilep mt-gomb" id="vzGomb" type="button" hidden>👔 Vezetői</button><button class="kilep" id="kilep" type="button">Kilépés</button></div>
   </header>
   <main id="app" aria-live="polite">
     <div class="grid kpis"><div class="skeleton"></div><div class="skeleton"></div><div class="skeleton"></div></div>
@@ -853,12 +855,13 @@ var GOOGLE_CLIENT_ID = "999225694231-2mss6tomkc726fute26bc5krj9l94qb4.apps.googl
         '<button role="tab" data-n="pipeline" aria-selected="' + (nezet === "pipeline") + '">📈 Havi teljesítmények</button>' +
         (vanMeres ? '<button role="tab" data-n="meres" aria-selected="' + (nezet === "meres") + '">📏 Fiókvezetői mérés</button>' : "") +
         (vanBd ? '<button role="tab" data-n="bedolgozas" aria-selected="' + (nezet === "bedolgozas") + '">🧩 Bedolgozás</button>' : "") +
-        (vanVz ? '<button role="tab" data-n="vezetoi" aria-selected="' + (nezet === "vezetoi") + '">👔 Vezetői</button>' : "") +
         '<button role="tab" data-n="csapatfa" aria-selected="' + (nezet === "csapatfa") + '">🌳 Csapatfa</button></div>' +
       (d.lapok && d.lapok.length > 1 && nezet !== "pipeline" && nezet !== "csapatfa" && nezet !== "meres" && nezet !== "bedolgozas" && nezet !== "vezetoi" ? '<select class="q" id="lap" aria-label="Negyedév">' + d.lapok.map(function (l) { return '<option' + (l === d.lap ? " selected" : "") + ">" + esc(l) + "</option>"; }).join("") + "</select>" : "") +
       (nezet === "havi" ? '<div class="tabs" role="tablist" aria-label="Hónap">' + d.honapok.map(function (m, i) {
         return '<button role="tab" data-i="' + i + '" aria-selected="' + (i === S.honap) + '">' + esc(m.nev) + "</button>";
       }).join("") + "</div>" : "");
+    var vzg = document.getElementById("vzGomb");
+    if (vzg) { vzg.hidden = !vanVz; vzg.classList.toggle("aktiv", nezet === "vezetoi"); vzg.onclick = function () { S.nezet = "vezetoi"; try { localStorage.setItem("fbr_nezet", S.nezet); } catch (e) {} rajzol(); window.scrollTo(0, 0); }; }
     var sel = document.getElementById("lap"); if (sel) sel.onchange = function () { betolt(sel.value); };
     controls.querySelectorAll("[data-i]").forEach(function (b) { b.onclick = function () { S.honap = +b.dataset.i; rajzol(); }; });
     controls.querySelectorAll("[data-n]").forEach(function (b) { b.onclick = function () {
