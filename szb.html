@@ -401,7 +401,7 @@ var SZB_API = "https://script.google.com/macros/s/AKfycbz-b4P9aSq3he5q8enKIR3jfd
           if (AUTO && !ujra && muvelet !== "kilepes") return autoBelep().then(function (ok) { if (ok) return api(muvelet, adat, true); kilep(true); throw new Error(d.hiba || "Lépj be újra."); });
           kilep(true); throw new Error(d.hiba || "Lépj be újra.");
         }
-        if (!d || d.hiba) throw new Error((d && d.hiba) || "Ismeretlen hiba.");
+        if (!d || d.hiba) { var hb = new Error((d && d.hiba) || "Ismeretlen hiba."); hb.kod = d && d.kod; throw hb; }
         return d;
       });
   }
@@ -1452,7 +1452,12 @@ var SZB_API = "https://script.google.com/macros/s/AKfycbz-b4P9aSq3he5q8enKIR3jfd
           if (!/ismeretlen művelet/i.test(err.message || "")) throw err;
           return api("alkalomTorol", { munkatars_id: mtId, id: modId }).then(function () { return api("alkalomUj", ujAdat); });
         })
-        : api("alkalomUj", ujAdat))
+        : api("alkalomUj", ujAdat).catch(function (err) {
+          // duplázás elleni kérdés: a sorban már van be nem rögzített ES
+          if (err.kod !== "meglevo") throw err;
+          var ugyanaz = confirm(err.message + "\n\nOK = UGYANAZ a leadás (nem duplázom, csak a dátumát rögzítem: " + datum + ")\nMégse = ÚJ, további leadás (hozzáadom)");
+          return api("alkalomUj", Object.assign({}, ujAdat, { meglevo: ugyanaz ? "atvesz" : "uj" }));
+        }))
         .then(function (res) { P.alk = null; P.alkSzerk = null; toast(modId ? "Módosítva" : "Rögzítve"); pipeKesz(mtId, res); })
         .catch(function (err) { var h2 = $("alkHiba"); if (h2) h2.textContent = err.message; am.disabled = false; am.textContent = "Mentés"; });
       return;

@@ -1059,6 +1059,15 @@ function alkalomKihat_(L, sor, esValtozas, vanMegvalosult) {
     }
   });
 }
+/** A saját lapon az elemzés sorában álló megkötött ES (0, ha nincs ilyen oszlop vagy üres). */
+function sorMegkotott_(L, sor) {
+  let v = 0;
+  if (!L.lap || !sor) return 0;
+  L.oszl.forEach(function (c) {
+    if (c.hol === 's' && /megkötött es/i.test(c.nev)) v = parseFloat(String(L.lap.getRange(sor, c.sc).getValue()).replace(/\s/g, '').replace(',', '.')) || 0;
+  });
+  return v;
+}
 function esSzam_(v) {
   const t = String(v == null ? '' : v).replace(/\s/g, '').replace(',', '.');
   if (t === '') return 0;
@@ -1085,10 +1094,22 @@ function alkalomUj_(en, k) {
   const ugyfel = String(k.ugyfel || '').trim();
   const sor = forrasSor_(L, Math.floor(Number(k.sor)), k.kulcs, ugyfel);
   if (!sor) hiba_('Ezt az elemzést nem találom a táblázatban. Frissítsd az elemzés összegzőt (↻), és próbáld újra.');
+  // Duplázás elleni védelem: ha az elemzés sorában már van olyan megkötött ES, ami nincs leadásként rögzítve
+  // (pl. a felvételkor vagy kézzel beírva), meg kell mondani, hogy az új leadás ugyanaz-e (áthelyezés), vagy egy újabb.
+  let esValt = es;
+  if (es && L.lap) {
+    const rogzitett = utoSorok_(ss).filter(function (x) { return x.munkatars_id === m.id && x.kulcs === String(k.kulcs) && String(x.ugyfel).trim() === ugyfel; })
+      .reduce(function (s, x) { return s + (parseFloat(String(x.es).replace(',', '.')) || 0); }, 0);
+    const szabad = Math.round((sorMegkotott_(L, sor) - rogzitett) * 100) / 100;
+    if (szabad > 0) {
+      if (k.meglevo === 'atvesz') esValt = Math.max(0, Math.round((es - szabad) * 100) / 100);
+      else if (k.meglevo !== 'uj') hiba_('Ennél az ügyfélnél már be van írva ' + szabad + ' ES (dátum nélkül, az elemzés napjához számít). Ez ugyanaz a leadás, vagy egy újabb, további ES?', 'meglevo');
+    }
+  }
   const lap = utoLap_(ss), id = ujId_();
   const sorAdat = [id, m.id, ugyfel, String(k.kulcs), datum, eredmeny, es ? String(es) : '', jegyzet, most_(), en.email].map(cella_);
   lap.getRange(lap.getLastRow() + 1, 1, 1, UTOKOVETES_FEJ.length).setNumberFormat('@').setValues([sorAdat]);
-  alkalomKihat_(L, L.lap ? sor : 0, es, eredmeny === 'Megvalósult' ? true : null);
+  alkalomKihat_(L, L.lap ? sor : 0, esValt, eredmeny === 'Megvalósult' ? true : null);
   SpreadsheetApp.flush();
   gyorsTarTorol_(m.id);
   return { ok: true, id: id, pipeline: pipeline_(en, m.id, true) };
