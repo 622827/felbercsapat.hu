@@ -1364,15 +1364,18 @@ var SZB_API = "https://script.google.com/macros/s/AKfycbz-b4P9aSq3he5q8enKIR3jfd
   }
   P.lanc = {};
   function pipeMent(mtId, idx, valtozasok) {
-    var d0 = P.cache[mtId];
-    var elozo = P.lanc[mtId + ":" + idx] || Promise.resolve();
+    var d0 = P.cache[mtId], lk = mtId + ":" + idx;
+    P.fuggo = P.fuggo || {}; P.fuggo[lk] = (P.fuggo[lk] || 0) + 1;
+    var elozo = P.lanc[lk] || Promise.resolve();
     var p = elozo.catch(function () {}).then(function () {
       var d = P.cache[mtId], ui = oszlop(d.fejlec, /ügyfél neve/i), kulcs = d.kulcsok[idx], ugyfel = ui > -1 ? d.sorok[idx][ui] : "";
       function kuld(dd, ix) {
         return api("pipelineMent", { munkatars_id: mtId, sor: dd.sorszamok[ix], kulcs: dd.kulcsok[ix], ugyfel: ui > -1 ? dd.sorok[ix][ui] : "", valtozasok: valtozasok })
           .then(function (res) {
             var hossz = dd.fejlec.length, uj = res.sor.slice(0, hossz); while (uj.length < hossz) uj.push("");
-            dd.sorok[ix] = uj; dd.kulcsok[ix] = res.kulcs; return res;
+            // ha ugyanennél az ügyfélnél még függ egy későbbi változtatás, a helyi (már átírt) sor marad, hogy az ne tűnjön el
+            if (!(P.fuggo[lk] > 1)) dd.sorok[ix] = uj;
+            dd.kulcsok[ix] = res.kulcs; return res;
           });
       }
       return kuld(d, idx).catch(function (err) {
@@ -1387,7 +1390,8 @@ var SZB_API = "https://script.google.com/macros/s/AKfycbz-b4P9aSq3he5q8enKIR3jfd
         });
       });
     });
-    P.lanc[mtId + ":" + idx] = p;
+    P.lanc[lk] = p;
+    p.then(function () { P.fuggo[lk]--; }, function () { P.fuggo[lk]--; });
     return p;
   }
   function pipeKattint(mtId, e) {

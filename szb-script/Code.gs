@@ -106,6 +106,7 @@ function kezel_(k) {
     case 'bedolgozasMent': return zarral_(function () { return bedolgozasMent_(en, k); });
     case 'bedolgozasTorol': return zarral_(function () { return bedolgozasTorol_(en, k.id); });
     case 'meresMent': return zarral_(function () { return meresMent_(en, k); });
+    case 'meresPipa': return zarral_(function () { return meresPipa_(en, k); });
     case 'eredmeny': return eredmeny_(k.lap);
     case 'telefonparty': return telefonparty_(en, k.party_id);
     case 'telefonpartyPipal': return zarral_(function () { return telefonpartyPipal_(en, k.party_id, k.kulcs, k.db); });
@@ -610,6 +611,24 @@ function meresMent_(en, k) {
   });
   const merfok = (Array.isArray(a.merfok) ? a.merfok : MERES_ALAP.merfok).map(Number).filter(function (x) { return isFinite(x) && x > 0 && x <= 2; }).slice(0, 10);
   const adat = { cim: meresSzoveg_(a.cim, 80) || 'Fiókvezetői mérés', negyedevek: negyedevek, merfok: merfok, sorok: sorok };
+  frissit_('Mérések', m._sor, { adat: JSON.stringify(adat), modositva: most_(), szerzo: en.email });
+  return meresek_(en);
+}
+
+/** Egyetlen pipa (Aktív státusz / Cél) beállítása a mérésben: csak azt a mezőt írja, így két egyidejű pipálás nem írja felül egymást. */
+function meresPipa_(en, k) {
+  const m = sorok_('Mérések').filter(function (x) { return x.id === k.id; })[0];
+  if (!m) hiba_('A mérés nem található. Frissítsd az oldalt.');
+  if (!meresSzerk_(en, m.csapat)) hiba_('Ehhez nincs jogosultságod.');
+  if (k.mezo !== 'aktiv' && k.mezo !== 'celOk') hiba_('Hibás mező.');
+  let adat = null; try { adat = JSON.parse(m.adat); } catch (e) {}
+  if (!adat || !Array.isArray(adat.sorok)) hiba_('A mérés adatai hibásak.');
+  const i = Math.floor(Number(k.sor)), q = Math.floor(Number(k.q)), r = adat.sorok[i];
+  if (!r || !(q >= 0 && q < (adat.negyedevek || []).length)) hiba_('A sor nem található. Frissítsd az oldalt.');
+  if (k.nev != null && String(r.nev || '') !== String(k.nev)) hiba_('A táblázatot közben módosították. Frissítsd az oldalt.');
+  r[k.mezo] = Array.isArray(r[k.mezo]) ? r[k.mezo] : [];
+  while (r[k.mezo].length < adat.negyedevek.length) r[k.mezo].push(false);
+  r[k.mezo][q] = !!k.ertek;
   frissit_('Mérések', m._sor, { adat: JSON.stringify(adat), modositva: most_(), szerzo: en.email });
   return meresek_(en);
 }

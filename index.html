@@ -1130,6 +1130,7 @@ var GOOGLE_CLIENT_ID = "999225694231-2mss6tomkc726fute26bc5krj9l94qb4.apps.googl
       if (d && d.kod === "auth" && !ujra && FBR.szbBelep) { MR.betolt = false; return FBR.szbBelep().then(function (ok) { if (ok) meresLetolt(true); }); }
       if (!d || d.hiba || !Array.isArray(d.meresek)) { MR.hiba = (d && d.hiba) || ""; return hiba(); }
       MR.betolt = false; MR.probak = 0;
+      if (MR.fuggo > 0 || MR.szerk) return;   // épp mentés/szerkesztés folyik: nem írjuk felül a helyi állapotot
       var elotte = MR.lista ? MR.lista.length : -1;
       MR.lista = d.meresek; MR.hiba = "";
       try { localStorage.setItem("fbr_mr_v1", JSON.stringify({ meresek: d.meresek })); } catch (e) {}
@@ -1255,18 +1256,28 @@ var GOOGLE_CLIENT_ID = "999225694231-2mss6tomkc726fute26bc5krj9l94qb4.apps.googl
       };
     });
     // Aktív státusz / Cél pipálása szerkesztő mód nélkül (admin és a csapat vezetője): azonnal ment
+    // Minden pipa külön, sorban mentődik (csak az az egy mező), így gyors egymás utáni vagy kétfelől egyidejű pipálás sem vész el.
     app.querySelectorAll("[data-mr-pipa]").forEach(function (b) { b.onclick = function () {
-      if (MR.ment) return;
-      var x = b.dataset.mrPipa.split("."), m = MR.lista[MR.i], regi = JSON.parse(JSON.stringify(m.adat)), r = m.adat.sorok[+x[1]];
-      r[x[0]] = r[x[0]] || []; r[x[0]][+x[2]] = !r[x[0]][+x[2]];
-      MR.ment = true; rajzol();
-      fetch(SZB_API, { method: "POST", body: JSON.stringify({ muvelet: "meresMent", token: szbToken(), id: m.id, adat: m.adat }) }).then(function (v) { return v.json(); }).then(function (d) {
-        MR.ment = false;
-        if (!d || d.hiba || !d.meresek) { m.adat = regi; rajzol(); alert((d && d.hiba) || "Nem sikerült menteni."); return; }
-        MR.lista = d.meresek; if (MR.i >= MR.lista.length) MR.i = 0;
-        try { localStorage.setItem("fbr_mr_v1", JSON.stringify({ meresek: d.meresek })); } catch (e) {}
-        rajzol();
-      }).catch(function () { MR.ment = false; m.adat = regi; rajzol(); alert("Nem sikerült menteni (hálózati hiba)."); });
+      var x = b.dataset.mrPipa.split("."), m = MR.lista[MR.i], si = +x[1], qi = +x[2], r = m.adat.sorok[si];
+      r[x[0]] = r[x[0]] || []; var ertek = !r[x[0]][qi]; r[x[0]][qi] = ertek;
+      var mid = m.id, kuld = { muvelet: "meresPipa", token: szbToken(), id: mid, mezo: x[0], sor: si, q: qi, nev: r.nev, ertek: ertek };
+      MR.fuggo = (MR.fuggo || 0) + 1; rajzol();
+      MR.lanc = (MR.lanc || Promise.resolve()).then(function () {
+        return fetch(SZB_API, { method: "POST", body: JSON.stringify(kuld) }).then(function (v) { return v.json(); }).then(function (d) {
+          if (d && /ismeretlen művelet/i.test(d.hiba || "")) {   // régebbi szerver: teljes mentés
+            var mm2 = MR.lista.filter(function (y) { return y.id === mid; })[0];
+            return fetch(SZB_API, { method: "POST", body: JSON.stringify({ muvelet: "meresMent", token: szbToken(), id: mid, adat: mm2.adat }) }).then(function (v) { return v.json(); });
+          }
+          return d;
+        }).then(function (d) {
+          MR.fuggo--;
+          if (!d || d.hiba || !d.meresek) { var mm3 = MR.lista.filter(function (y) { return y.id === mid; })[0]; if (mm3) { var rr = mm3.adat.sorok[si]; if (rr && rr[x[0]]) rr[x[0]][qi] = !ertek; } rajzol(); alert((d && d.hiba) || "Nem sikerült menteni."); return; }
+          if (MR.fuggo > 0) return;   // van még függő pipa: a helyi (már pipált) állapot marad, a végén frissül
+          MR.lista = d.meresek; if (MR.i >= MR.lista.length) MR.i = 0;
+          try { localStorage.setItem("fbr_mr_v1", JSON.stringify({ meresek: d.meresek })); } catch (e) {}
+          rajzol();
+        }).catch(function () { MR.fuggo--; var mm4 = MR.lista.filter(function (y) { return y.id === mid; })[0]; if (mm4) { var rr2 = mm4.adat.sorok[si]; if (rr2 && rr2[x[0]]) rr2[x[0]][qi] = !ertek; } rajzol(); alert("Nem sikerült menteni (hálózati hiba)."); });
+      });
     }; });
     var mm = document.getElementById("mrMent"); if (mm) mm.onclick = function () {
       var hiba = document.getElementById("mrHiba");
@@ -1433,9 +1444,15 @@ var GOOGLE_CLIENT_ID = "999225694231-2mss6tomkc726fute26bc5krj9l94qb4.apps.googl
   function bdAllapot(t) { BD.allapot = t; var x = document.getElementById("bdAllapot"); if (x) x.textContent = t; }
   function bdMent(azonnal) {
     BD.piszkos = true; bdAllapot("Mentés…");
+    var b0 = bdAkt();
+    // ha még függ egy másik bedolgozó mentése (gyors váltás), az azonnal elmegy
+    if (BD.idoz && BD.mentB && b0 && BD.mentB.id !== b0.id) { clearTimeout(BD.idoz); BD.idoz = null; var elozo = BD.mentB; BD.mentB = null; bdKuld(elozo); }
+    BD.mentB = b0;
     clearTimeout(BD.idoz);
-    BD.idoz = setTimeout(function () {
-      var b = bdAkt(); if (!b) return;
+    BD.idoz = setTimeout(function () { BD.idoz = null; var b = BD.mentB; BD.mentB = null; if (b) bdKuld(b); }, azonnal ? 300 : 1200);
+  }
+  function bdKuld(b) {
+    {
       var sorsz = ++BD.ment;
       fetch(SZB_API, { method: "POST", body: JSON.stringify({ muvelet: "bedolgozasMent", token: szbToken(), id: b.id, nev: b.nev, adat: b.adat }) }).then(function (r) { return r.json(); }).then(function (d) {
         if (sorsz !== BD.ment) return;   // közben újabb mentés indult
@@ -1445,7 +1462,7 @@ var GOOGLE_CLIENT_ID = "999225694231-2mss6tomkc726fute26bc5krj9l94qb4.apps.googl
         BD.lista = bdSzur(d).map(function (x) { return x.id === b.id ? Object.assign(x, { adat: b.adat }) : x; });
         try { localStorage.setItem("fbr_bd_v1", JSON.stringify({ jog: true, admin: d.admin, mentorok: d.mentorok, lista: BD.lista })); } catch (e) {}
       }).catch(function () { if (sorsz === BD.ment) bdAllapot("⚠️ Nem sikerült menteni (hálózati hiba) – a következő változtatással újrapróbálom."); });
-    }, azonnal ? 300 : 1200);
+    }
   }
   function bdFrissitSzamok() {
     var b = bdAkt(); if (!b) return; var a = b.adat, sz = bdSzbAll(a), pt = bdPontok(a);
@@ -1513,8 +1530,10 @@ var GOOGLE_CLIENT_ID = "999225694231-2mss6tomkc726fute26bc5krj9l94qb4.apps.googl
   function vzAllapot(t) { VZ.allapot = t; var x = document.getElementById("vzAllapot"); if (x) x.textContent = t; }
   function vzKuld(adat, utana) {
     vzAllapot("Mentés…");
+    var sorsz = VZ.sorsz = (VZ.sorsz || 0) + 1;
     return fetch(SZB_API, { method: "POST", body: JSON.stringify(Object.assign({ muvelet: "vezetoiMent", token: szbToken() }, adat)) }).then(function (r) { return r.json(); }).then(function (d) {
       if (!d || d.hiba || !d.jog) { vzAllapot("⚠️ " + ((d && d.hiba) || "Nem sikerült menteni.")); return; }
+      if (sorsz !== VZ.sorsz) return;   // közben újabb mentés indult: annak a válasza lesz a végleges, addig a helyi állapot marad
       VZ.d = d; try { localStorage.setItem("fbr_vz_v1", JSON.stringify(d)); } catch (e) {}
       vzAllapot("Mentve ✓ " + new Date().toLocaleTimeString("hu-HU", { hour: "2-digit", minute: "2-digit" }));
       if (utana) utana(d); else vzFrissit();
