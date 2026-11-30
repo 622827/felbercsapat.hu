@@ -1639,15 +1639,22 @@ var GOOGLE_CLIENT_ID = "999225694231-2mss6tomkc726fute26bc5krj9l94qb4.apps.googl
   function pDatum(v) { var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(v || ""); return m ? new Date(+m[1], +m[2] - 1, +m[3]) : null; }
   function szbToken() { try { return localStorage.getItem("szb_token") || ""; } catch (e) { return ""; } }
   function plLetolt(ujra, friss) {
-    if (PL.betolt) return; PL.betolt = true;
-    var gomb = document.getElementById("frissit"); if (gomb) gomb.disabled = true;
-    function kesz() { PL.betolt = false; if ((S.nezet === "pipeline" || S.nezet === "rekord") && S.data && !PL.celSzerk && !PL.korrSzerk) rajzol(); }
+    // ha épp fut egy (háttér)betöltés, a kért friss betöltés nem veszik el: utána lefut
+    if (PL.betolt) { if (friss) PL.kellFriss = true; return; }
+    PL.betolt = true; PL.frissHiba = "";
+    var gomb = document.getElementById("frissit"); if (gomb) { gomb.disabled = true; gomb.textContent = "↻ Frissítés…"; }
+    function kesz() {
+      PL.betolt = false;
+      if (PL.kellFriss) { PL.kellFriss = false; return plLetolt(false, true); }
+      if ((S.nezet === "pipeline" || S.nezet === "rekord") && S.data && !PL.celSzerk && !PL.korrSzerk) rajzol();
+      else { var g = document.getElementById("frissit"); if (g) { g.disabled = false; g.textContent = "↻ Frissítés"; } }
+    }
     fetch(SZB_API, { method: "POST", body: JSON.stringify({ muvelet: "pipelineOsszesito", token: szbToken(), friss: !!friss }) }).then(function (r) { return r.json(); }).then(function (d) {
       if (d && d.kod === "auth" && !ujra) return FBR.szbBelep().then(function (ok) { PL.betolt = false; if (ok) return plLetolt(true, friss); PL.hiba = "Az elemzés összegző megtekintéséhez lépj ki, majd lépj be újra."; kesz(); });
-      if (!d || d.hiba) { if (!PL.adat) PL.hiba = (d && d.hiba) || "Hibás válasz."; }
+      if (!d || d.hiba) { if (!PL.adat) PL.hiba = (d && d.hiba) || "Hibás válasz."; else PL.frissHiba = "⚠️ Nem sikerült frissíteni" + (d && d.hiba ? " (" + d.hiba + ")" : "") + " – próbáld újra."; }
       else { PL.adat = d; PL.hiba = ""; PL.regi = false; try { localStorage.setItem("fbr_pl_v1", JSON.stringify(d)); } catch (e) {} }
       kesz();
-    }).catch(function () { PL.hiba = "Nem sikerült betölteni az elemzés összegző adatait."; kesz(); });
+    }).catch(function () { if (PL.adat) PL.frissHiba = "⚠️ Nem sikerült frissíteni (hálózati hiba) – próbáld újra."; else PL.hiba = "Nem sikerült betölteni az elemzés összegző adatait."; kesz(); });
   }
   function pipelineNezet() {
     if (!PL.adat && !PL.hiba) {   // a legutóbbi eredmény azonnal látszik, a friss a háttérben jön
@@ -1758,8 +1765,8 @@ var GOOGLE_CLIENT_ID = "999225694231-2mss6tomkc726fute26bc5krj9l94qb4.apps.googl
       }).join("") + '<option value="egyedi"' + (egyedi ? " selected" : "") + ">Egyedi időszak (tól–ig)…</option></select>" +
       (egyedi ? '<label class="pl-dat">tól <input type="date" id="plTol" value="' + esc(PL.tol || "") + '"></label><label class="pl-dat">ig <input type="date" id="plIg" value="' + esc(PL.ig || "") + '"></label>' : "");
 
-    var html = '<div class="status"><span id="allapot">Adatok (Elemzés összegző): ' + new Date(PL.adat.ido).toLocaleString("hu-HU", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }) + (PL.betolt ? " · frissítés…" : "") + "</span>" +
-      '<button id="frissit" type="button">↻ Frissítés</button>' +
+    var html = '<div class="status"><span id="allapot">Adatok (Elemzés összegző): ' + new Date(PL.adat.ido).toLocaleString("hu-HU", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }) + (PL.betolt ? " · frissítés…" : "") + (PL.frissHiba ? " · " + esc(PL.frissHiba) : "") + "</span>" +
+      '<button id="frissit" type="button"' + (PL.betolt ? " disabled>↻ Frissítés…" : ">↻ Frissítés") + "</button>" +
       (PL.adat.admin && !egyedi && !NQ ? '<button id="plCelGomb" type="button">🎯 Cél és vállalás megadása</button><button id="plKorrGomb" type="button">✏️ Havi korrekció</button>' : "") +
       (ido != null && ido > 0 && ido < 1 ? '<span class="legend"><i></i> időarányos (' + szazalek(ido) + ")</span>" : "") +
       (ossz.vallalas ? '<span class="legend"><i class="v"></i> vállalás</span>' : "") + "</div>" +
