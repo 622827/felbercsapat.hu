@@ -989,7 +989,12 @@ var SZB_API = "https://script.google.com/macros/s/AKfycbz-b4P9aSq3he5q8enKIR3jfd
       if (egyedi) { if (!tolD && !igD) return true; if (!x.d) return false; return (!tolD || x.d >= tolD) && (!igD || x.d < igD); }
       return valTk === null || x.tk === valTk;
     });
-    var szurt = idoszakban.filter(function (x) {
+    // „Megkötött ES” szűrő: akinél az időszakban van leadott ES (a leadás dátuma szerint, mint a Megkötött ES csempén)
+    function vanEs(x) {
+      var al = alkalmaiK(d, x.idx, O), maradek = szamv(g(x.r, O.megkotott)) - al.reduce(function (t, a) { return t + esSz(a.es); }, 0);
+      return (maradek > 0 && idoszakban.indexOf(x) > -1) || al.some(function (a) { return esSz(a.es) > 0 && alkBent(isoDatum(a.datum)); });
+    }
+    var szurt = (P.allapot === "es" ? mind.filter(vanEs) : idoszakban).filter(function (x) {
       if (P.allapot === "nyitott" && igen(g(x.r, O.taMeg))) return false;
       if (P.allapot === "kesz" && !igen(g(x.r, O.taMeg))) return false;
       return !P.keres || g(x.r, O.ugyfel).toLowerCase().indexOf(P.keres.toLowerCase()) > -1;
@@ -1013,7 +1018,7 @@ var SZB_API = "https://script.google.com/macros/s/AKfycbz-b4P9aSq3he5q8enKIR3jfd
       '<select id="pIdo" aria-label="Termelési hónap">' + tkLista.map(function (k) { var a = termHoAdat(k); return '<option value="t' + k + '">' + esc(a.nev + " (" + a.idoszak + ")" + (k === aktTk ? " – aktuális" : "")) + "</option>"; }).join("") +
         '<option value="egyedi">Egyedi időszak (tól–ig)…</option><option value="osszes">Minden elemzés (termelési hónaponként)</option></select>' +
       (egyedi ? '<label class="pdat">tól <input type="date" class="mezo" id="pTol" value="' + esc(P.tol || "") + '"></label><label class="pdat">ig <input type="date" class="mezo" id="pIg" value="' + esc(P.ig || "") + '"></label>' : "") +
-      '<div class="gyors" id="pAll" style="margin:0"><button type="button" data-p="mind">Mind</button><button type="button" data-p="nyitott">Nyitott</button><button type="button" data-p="kesz">TA megvalósult</button></div>' +
+      '<div class="gyors" id="pAll" style="margin:0"><button type="button" data-p="mind">Mind</button><button type="button" data-p="nyitott">Nyitott</button><button type="button" data-p="kesz">TA megvalósult</button>' + (O.megkotott > -1 ? '<button type="button" data-p="es">Megkötött ES</button>' : "") + "</div>" +
       '<input type="search" class="mezo" id="pKeres" placeholder="Ügyfél keresése" aria-label="Ügyfél keresése" style="max-width:220px;padding:8px 12px;border-width:1px">' +
       '<button class="gomb jobbra" type="button" id="pUj">+ Új ügyfél</button><button class="gomb halk" type="button" id="pFrissit">↻ Frissítés</button></div>' +
       '<p class="pforras">Forrás: Elemzés összegző – „' + esc(d.forras) + '” lap · frissítve ' + esc(ido(d.ido)) + "</p></div>" +
