@@ -1887,10 +1887,11 @@ var GOOGLE_CLIENT_ID = "999225694231-2mss6tomkc726fute26bc5krj9l94qb4.apps.googl
     function cl(a, b) { return b ? (a >= b ? " ot-ok" : a / b >= .5 ? "" : " ot-gyenge") : ""; }
     function sor(cls, nev, poz, o, cel, vall, pr) {
       return '<tr class="' + cls + '"><th>' + esc(nev) + (poz ? "<small>" + esc(poz) + "</small>" : "") + "</th>" +
+        '<td class="' + (o.n ? "" : "ht-0") + '">' + szam(o.n) + "</td>" +
         '<td class="ht-ossz">' + szam(o.megkotott) + "</td>" +
         "<td>" + (cel == null ? "–" : szam(cel)) + '</td><td class="ot-pc' + cl(o.megkotott, cel) + '">' + pc(o.megkotott, cel) + "</td>" +
         "<td>" + (vall == null ? "–" : szam(vall)) + '</td><td class="ot-pc' + cl(o.megkotott, vall) + '">' + pc(o.megkotott, vall) + "</td>" +
-        '<td class="' + (o.n ? "" : "ht-0") + '">' + szam(o.n) + '</td><td class="' + (o.taMeg ? "" : "ht-0") + '">' + szam(o.taMeg) + '</td><td class="' + (pr ? "" : "ht-0") + '">' + szam(pr) + "</td></tr>";
+        '<td class="' + (o.taMeg ? "" : "ht-0") + '">' + szam(o.taMeg) + '</td><td class="' + (pr ? "" : "ht-0") + '">' + szam(pr) + "</td></tr>";
     }
     var cSor = csapatNev.sorrend || [];
     function hely(c) { var i = cSor.indexOf(c.nev); return i < 0 ? 999 : i; }
@@ -1902,7 +1903,7 @@ var GOOGLE_CLIENT_ID = "999225694231-2mss6tomkc726fute26bc5krj9l94qb4.apps.googl
       });
     });
     return '<section class="card reveal ot" style="margin-top:16px"><h2 style="margin-top:0">Összesítő táblázat</h2><div class="ht-keret"><table class="ht"><thead><tr><th>Csapat / munkatárs</th>' +
-      "<th>Leadott<span>ES</span></th><th>Cél<span>ES</span></th><th>Cél<span>%</span></th><th>Vállalás<span>ES</span></th><th>Vállalás<span>%</span></th><th>Elemzés<span>db</span></th><th>TA megv.<span>db</span></th><th>Prezi<span>db</span></th></tr></thead><tbody>" +
+      "<th>Ügyfél<span>db</span></th><th>Leadott<span>ES</span></th><th>Cél<span>ES</span></th><th>Cél<span>%</span></th><th>Vállalás<span>ES</span></th><th>Vállalás<span>%</span></th><th>TA megv.<span>db</span></th><th>Prezi<span>db</span></th></tr></thead><tbody>" +
       rows + "</tbody></table></div></section>";
   }
   /** Negyedéves bontás: csapatonként és munkatársanként a három termelési hónap leadott ES-e, összesen, cél, vállalás. */
