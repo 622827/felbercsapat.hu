@@ -1822,7 +1822,8 @@ var GOOGLE_CLIENT_ID = "999225694231-2mss6tomkc726fute26bc5krj9l94qb4.apps.googl
 
     // csapatok: mint a havi nézet csapatkártyái
     csSor.sort(function (a, b) { return b.o.megkotott - a.o.megkotott || b.o.n - a.o.n; });
-    html += osszTablazat(csSor, ossz);
+    var prDb = {}; (PL.adat.prezik || []).forEach(function (x) { if (bent([x[1]])) prDb[x[0]] = (prDb[x[0]] || 0) + 1; });
+    html += osszTablazat(csSor, ossz, prDb);
     html += '<h2>Csapatok</h2><div class="grid teams pl-teams">' + csSor.map(function (c) {
       var tagok = c.tagok.slice().sort(function (a, b) { return b.o.megkotott - a.o.megkotott || b.o.n - a.o.n || a.nev.localeCompare(b.nev, "hu"); });
       var cc = c.cel || c.vallalas;
@@ -1880,27 +1881,28 @@ var GOOGLE_CLIENT_ID = "999225694231-2mss6tomkc726fute26bc5krj9l94qb4.apps.googl
     return m.csapat || "Csapat nélkül";
   }
   /** Egyoldalas összesítő: BL, csapatok és munkatársak egy táblázatban (leadott ES, cél, vállalás, elemzés, TA, ajánlás). */
-  function osszTablazat(csSor, ossz) {
+  function osszTablazat(csSor, ossz, prDb) {
+    function prezi(tagok) { return tagok.reduce(function (s0, t) { return s0 + (prDb[t.id] || 0); }, 0); }
     function pc(a, b) { return b ? Math.round(a / b * 100) + "%" : "–"; }
     function cl(a, b) { return b ? (a >= b ? " ot-ok" : a / b >= .5 ? "" : " ot-gyenge") : ""; }
-    function sor(cls, nev, poz, o, cel, vall) {
+    function sor(cls, nev, poz, o, cel, vall, pr) {
       return '<tr class="' + cls + '"><th>' + esc(nev) + (poz ? "<small>" + esc(poz) + "</small>" : "") + "</th>" +
         '<td class="ht-ossz">' + szam(o.megkotott) + "</td>" +
         "<td>" + (cel == null ? "–" : szam(cel)) + '</td><td class="ot-pc' + cl(o.megkotott, cel) + '">' + pc(o.megkotott, cel) + "</td>" +
         "<td>" + (vall == null ? "–" : szam(vall)) + '</td><td class="ot-pc' + cl(o.megkotott, vall) + '">' + pc(o.megkotott, vall) + "</td>" +
-        '<td class="' + (o.n ? "" : "ht-0") + '">' + szam(o.n) + '</td><td class="' + (o.taMeg ? "" : "ht-0") + '">' + szam(o.taMeg) + '</td><td class="' + (o.ajanlas + o.mtAjanlas ? "" : "ht-0") + '">' + szam(o.ajanlas + o.mtAjanlas) + "</td></tr>";
+        '<td class="' + (o.n ? "" : "ht-0") + '">' + szam(o.n) + '</td><td class="' + (o.taMeg ? "" : "ht-0") + '">' + szam(o.taMeg) + '</td><td class="' + (pr ? "" : "ht-0") + '">' + szam(pr) + "</td></tr>";
     }
     var cSor = csapatNev.sorrend || [];
     function hely(c) { var i = cSor.indexOf(c.nev); return i < 0 ? 999 : i; }
-    var rows = sor("ht-bl", "Felber BL", "", ossz, ossz.cel, ossz.vallalas);
+    var rows = sor("ht-bl", "Felber BL", "", ossz, ossz.cel, ossz.vallalas, csSor.reduce(function (s0, c) { return s0 + prezi(c.tagok); }, 0));
     csSor.slice().sort(function (a, b) { return hely(a) - hely(b); }).forEach(function (c) {
-      rows += sor("ht-cs", c.nev, "", c.o, c.cel, c.vallalas);
+      rows += sor("ht-cs", c.nev, "", c.o, c.cel, c.vallalas, prezi(c.tagok));
       c.tagok.slice().sort(function (a, b) { return b.o.megkotott - a.o.megkotott || b.o.n - a.o.n || a.nev.localeCompare(b.nev, "hu"); }).forEach(function (t) {
-        rows += sor("ht-t", t.nev, t.poz, t.o, t.cel, t.vallalas);
+        rows += sor("ht-t", t.nev, t.poz, t.o, t.cel, t.vallalas, prDb[t.id] || 0);
       });
     });
     return '<section class="card reveal ot" style="margin-top:16px"><h2 style="margin-top:0">Összesítő táblázat</h2><div class="ht-keret"><table class="ht"><thead><tr><th>Csapat / munkatárs</th>' +
-      "<th>Leadott<span>ES</span></th><th>Cél<span>ES</span></th><th>Cél<span>%</span></th><th>Vállalás<span>ES</span></th><th>Vállalás<span>%</span></th><th>Elemzés<span>db</span></th><th>TA megv.<span>db</span></th><th>Ajánlás<span>db</span></th></tr></thead><tbody>" +
+      "<th>Leadott<span>ES</span></th><th>Cél<span>ES</span></th><th>Cél<span>%</span></th><th>Vállalás<span>ES</span></th><th>Vállalás<span>%</span></th><th>Elemzés<span>db</span></th><th>TA megv.<span>db</span></th><th>Prezi<span>db</span></th></tr></thead><tbody>" +
       rows + "</tbody></table></div></section>";
   }
   /** Negyedéves bontás: csapatonként és munkatársanként a három termelési hónap leadott ES-e, összesen, cél, vállalás. */
