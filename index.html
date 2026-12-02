@@ -722,8 +722,9 @@ var GOOGLE_CLIENT_ID = "999225694231-2mss6tomkc726fute26bc5krj9l94qb4.apps.googl
    * Ha az élő lekérés nem sikerül, az esti adat látszik.
    */
   function fajlAdat(lap) {
-    // Az esti adatfájl azonnal kirajzolódik; az élő számok a háttérben jönnek (eloP), és megérkezésükkor frissítik az oldalt.
-    var eloP = eloAdat(lap).catch(function () { return null; });
+    // A CÉLOK táblázatot már nem olvassuk élőben: a rögzített adatfájl (csapatbeosztás, rekordcélok, jutalmak) marad érvényben,
+    // a változásokat az oldalon szerkesztjük. (Az eloAdat függvény megmaradt, ha valaha újra kellene.)
+    var eloP = Promise.resolve(null);
     return fetch("adat.enc.json?_=" + Date.now()).then(function (r) { if (!r.ok) throw new Error("Az adatfájl nem érhető el (" + r.status + ")."); return r.json(); }).then(function (f) {
       var t = FbrKripto.visszafejt(FBR.token(), f);
       if (!t) return { error: "auth" };
@@ -875,7 +876,7 @@ var GOOGLE_CLIENT_ID = "999225694231-2mss6tomkc726fute26bc5krj9l94qb4.apps.googl
 
     var frissitve = new Date(d.frissitve);
     function statusz(ido, vallalas) {
-      return '<div class="status"><span id="allapot">' + (d.elo ? "● Élő · " : "Adatok: ") + frissitve.toLocaleString("hu-HU", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }) + "</span>" +
+      return '<div class="status"><span id="allapot">' + (d.elo ? "● Élő · " : "Csapatok és célok rögzítve: ") + frissitve.toLocaleString("hu-HU", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }) + "</span>" +
         '<button id="frissit" type="button">↻ Frissítés</button>' +
         (ido != null && ido > 0 && ido < 1 ? '<span class="legend"><i></i> időarányos (' + szazalek(ido) + ")</span>" : "") +
         (vallalas ? '<span class="legend"><i class="v"></i> vállalás</span>' : "") + "</div>";
