@@ -74,7 +74,7 @@ var API = "";
   .tabs { max-width: 100%; flex-wrap: wrap; }
   @media (max-width: 700px) { .tabs { border-radius: 20px; } .tabs button, .tabs a.tab-link { padding: 8px 12px; } }
   select.q { background: var(--card); border: 0; border-radius: 999px; padding: 10px 14px; font-weight: 600; cursor: pointer; }
-  /* vezetőjelöltek (G.O.B.L.A.) */
+  /* vezetőjelöltek */
   .vje-fej { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 10px 16px; margin-bottom: 16px; }
   .vje-fej h2 { margin: 0; font-size: 1.6rem; letter-spacing: -.02em; }
   .vje-fej p { margin: 4px 0 0; color: var(--muted); }
@@ -121,6 +121,13 @@ var API = "";
   .vje-uj { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 18px; }
   .vje-uj select, .vje-uj input { font: inherit; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; }
   .vje-hiba { color: var(--warn); }
+  .vje-rfej { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+  .vje-rfej h3 { margin: 0; flex: 1 1 auto; }
+  .vje-rfej label { color: var(--muted); font-size: .9rem; display: inline-flex; gap: 6px; align-items: center; }
+  .vje-szint, .vje-ujtema input { font: inherit; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 6px 10px; }
+  .vje-ujtema { display: flex; gap: 8px; margin-top: 10px; }
+  .vje-ujtema input { flex: 1 1 auto; min-width: 0; }
+  .vje-x { margin-left: 8px; border: 1px solid var(--line); background: transparent; color: var(--warn); border-radius: 8px; width: 26px; height: 26px; cursor: pointer; font-weight: 800; line-height: 1; vertical-align: middle; }
   .kilep { background: transparent; border: 1px solid var(--line); border-radius: 999px; padding: 9px 14px; cursor: pointer; color: var(--muted); font-weight: 600; }
   .kilep:hover { color: var(--ink); border-color: var(--muted); }
   a.kilep { text-decoration: none; display: inline-flex; align-items: center; }
@@ -1618,8 +1625,9 @@ var GOOGLE_CLIENT_ID = "999225694231-2mss6tomkc726fute26bc5krj9l94qb4.apps.googl
     };
   }
 
-  /* ---------- Vezetőjelöltek: a G.O.B.L.A. táblázat áttekintése (csak admin) ----------
-     A szerver közvetlenül a G.O.B.L.A. táblázatot olvassa és írja, a pipák oda kerülnek. A jogot a szerver dönti el (admin). */
+  /* ---------- Vezetőjelöltek (csak admin) ----------
+     Az adatok a Kontroll SZB táblázat „Vezetőjelöltek” lapján vannak (a régi G.O.B.L.A. táblázatot az oldal már nem használja).
+     A jogot a szerver dönti el (admin). */
   var VJE = { jog: false, kert: false, betolt: false, d: null, hiba: "", nyitott: "", mod: "kartya" };
   (function () { try { VJE.jog = localStorage.getItem("fbr_vje_jog") === "1"; VJE.mod = localStorage.getItem("fbr_vje_mod") || "kartya"; } catch (e) {} })();
   function vjeLetolt(ujra) {
@@ -1642,15 +1650,17 @@ var GOOGLE_CLIENT_ID = "999225694231-2mss6tomkc726fute26bc5krj9l94qb4.apps.googl
       .then(function (d) { if (!d || d.hiba) throw new Error((d && d.hiba) || "Nem sikerült menteni."); return d; });
   }
   function vjePct(a, b) { return b ? Math.round(a / b * 100) : 0; }
-  function vjeTetelek(e) { var l = []; e.csoportok.forEach(function (c) { c.tetelek.forEach(function (t) { if (!t.szoveg) l.push(t); }); }); return l; }
+  /** Pipálható sor (nem alcím, pl. „2. modul”, és nem szabad szöveges megjegyzés). */
+  function vjePip(t) { return !t.szoveg && !t.alcim; }
+  function vjeTetelek(e) { var l = []; e.csoportok.forEach(function (c) { c.tetelek.forEach(function (t) { if (vjePip(t)) l.push(t); }); }); return l; }
   function vjeTemaKulcs(t) { return String(t || "").trim().toLowerCase().replace(/\s+/g, " ").replace(/szövegek$/, "szöveg"); }
   function vjeNezet() {
     var d = VJE.d;
-    var h = '<section class="vje"><div class="vje-fej"><div><h2>🎓 Vezetőjelöltek</h2><p>A G.O.B.L.A. táblázat: ki miből van leoktatva és miből vizsgázott. Csak te látod.</p></div>' +
+    var h = '<section class="vje"><div class="vje-fej"><div><h2>🎓 Vezetőjelöltek</h2><p>Ki miből van leoktatva és miből vizsgázott. Csak te látod.</p></div>' +
       '<div class="vje-gombok"><div class="vje-mod" role="group" aria-label="Nézet"><button type="button" data-vje-mod="kartya" aria-pressed="' + (VJE.mod !== "tabla") + '">Kártyák</button><button type="button" data-vje-mod="tabla" aria-pressed="' + (VJE.mod === "tabla") + '">Áttekintő táblázat</button></div>' +
-      '<button type="button" class="kilep" id="vjeFrissit">↻ Frissítés</button>' + (d ? '<a class="kilep" href="' + esc(d.url) + '" target="_blank" rel="noopener">G.O.B.L.A. ↗</a>' : "") + "</div></div>";
+      '<button type="button" class="kilep" id="vjeFrissit">↻ Frissítés</button></div></div>';
     if (!d) return h + '<p class="' + (VJE.hiba ? "vje-hiba" : "") + '">' + esc(VJE.hiba || "Betöltés…") + "</p></section>";
-    if (!d.emberek.length) h += "<p>A G.O.B.L.A. táblázatban még nincs senki.</p>";
+    if (!d.emberek.length) h += "<p>Még nincs vezetőjelölt. Lent felveheted.</p>";
     else if (VJE.mod === "tabla") h += vjeMatrix(d);
     else {
       h += '<div class="vje-racs">';
@@ -1658,7 +1668,7 @@ var GOOGLE_CLIENT_ID = "999225694231-2mss6tomkc726fute26bc5krj9l94qb4.apps.googl
         var t = vjeTetelek(e), l = t.filter(function (x) { return x.l; }).length, v = t.filter(function (x) { return x.v; }).length, ny = VJE.nyitott === e.nev;
         h += '<button type="button" class="vje-k" data-vje-ny="' + i + '" aria-expanded="' + ny + '"><h3>' + esc(e.nev) + (e.szint ? "<small>" + esc(e.szint) + "</small>" : "") + "</h3>" +
           e.csoportok.map(function (c) {
-            var ct = c.tetelek.filter(function (x) { return !x.szoveg; }), cl = ct.filter(function (x) { return x.l; }).length, cv = ct.filter(function (x) { return x.v; }).length;
+            var ct = c.tetelek.filter(vjePip), cl = ct.filter(function (x) { return x.l; }).length, cv = ct.filter(function (x) { return x.v; }).length;
             return '<div class="vje-sor"><span>' + esc(c.cim) + "</span><b>" + cv + " / " + ct.length + '</b><div class="vje-sav" title="' + cl + " leoktatva, " + cv + ' vizsgázott"><i class="l" style="width:' + vjePct(cl, ct.length) + '%"></i><i class="v" style="width:' + vjePct(cv, ct.length) + '%"></i></div></div>';
           }).join("") +
           '<div class="vje-sor"><span>Összesen: vizsgázott / leoktatva</span><b>' + v + " / " + l + " (" + t.length + ")</b></div></button>";
@@ -1666,29 +1676,32 @@ var GOOGLE_CLIENT_ID = "999225694231-2mss6tomkc726fute26bc5krj9l94qb4.apps.googl
       });
       h += "</div>";
     }
-    if (d.felveheto && d.felveheto.length) h += '<div class="vje-uj"><b>Új vezetőjelölt a G.O.B.L.A.-ba:</b><select id="vjeUjMt" aria-label="Munkatárs"><option value="">Válassz munkatársat…</option>' +
+    if (d.felveheto && d.felveheto.length) h += '<div class="vje-uj"><b>Új vezetőjelölt:</b><select id="vjeUjMt" aria-label="Munkatárs"><option value="">Válassz munkatársat…</option>' +
       d.felveheto.slice().sort(function (a, b) { return a.nev.localeCompare(b.nev, "hu"); }).map(function (m) { return '<option value="' + esc(m.id) + '" data-poz="' + esc(m.pozicio || "") + '">' + esc(m.nev) + (m.pozicio ? " (" + esc(m.pozicio) + ")" : "") + "</option>"; }).join("") +
       '</select><input id="vjeUjSzint" placeholder="Szint (pl. R2)" size="10" aria-label="Szint"><button type="button" class="kilep" id="vjeUjGomb">+ Felvétel</button><span class="vje-hiba" id="vjeUjHiba"></span></div>';
     return h + "</section>";
   }
   function vjeReszlet(e, i) {
-    return '<div class="vje-reszlet"><h3>' + esc(e.nev) + (e.szint ? " · " + esc(e.szint) : "") + "</h3>" + e.csoportok.map(function (c, ci) {
+    var x = function (k, t) { return VJE.szerk ? '<button type="button" class="vje-x" data-vje-torol="' + k + '" title="Téma törlése" aria-label="' + esc(t) + ' törlése">×</button>' : ""; };
+    return '<div class="vje-reszlet"><div class="vje-rfej"><h3>' + esc(e.nev) + '</h3><label>Szint <input class="vje-szint" data-vje-szint="' + i + '" value="' + esc(e.szint || "") + '" size="6"></label>' +
+      '<button type="button" class="kilep" id="vjeSzerk">' + (VJE.szerk ? "✓ Kész" : "✏️ Témák szerkesztése") + "</button></div>" + e.csoportok.map(function (c, ci) {
       return '<div class="vje-cs"><h4>' + esc(c.cim) + "</h4>" + c.tetelek.map(function (t, ti) {
-        if (t.szoveg) return t.alcim ? '<div class="vje-alcim">' + esc(t.tema) + "</div>" : '<p class="vje-szoveg">' + esc(t.tema) + "</p>";
         var k = i + "-" + ci + "-" + ti;
-        return '<div class="vje-t"><b>' + esc(t.tema) + '</b><span class="vje-pipak"><button type="button" class="vje-p" data-vje-p="' + k + '" data-mezo="l" aria-pressed="' + !!t.l + '">Leoktattam</button>' +
+        if (t.alcim) return '<div class="vje-alcim">' + esc(t.tema) + x(k, t.tema) + "</div>";
+        if (t.szoveg) return '<p class="vje-szoveg">' + esc(t.tema) + x(k, "Megjegyzés") + "</p>";
+        return '<div class="vje-t"><b>' + esc(t.tema) + x(k, t.tema) + '</b><span class="vje-pipak"><button type="button" class="vje-p" data-vje-p="' + k + '" data-mezo="l" aria-pressed="' + !!t.l + '">Leoktattam</button>' +
           '<button type="button" class="vje-p" data-vje-p="' + k + '" data-mezo="v" aria-pressed="' + !!t.v + '">Vizsgázott</button></span>' +
           '<input class="vje-mj" data-vje-mj="' + k + '" value="' + esc(t.mj) + '" placeholder="Megjegyzés (pl. 5/4)…" aria-label="' + esc(t.tema) + ' – megjegyzés"></div>';
-      }).join("") + "</div>";
-    }).join("") + "</div>";
+      }).join("") + (VJE.szerk ? '<div class="vje-ujtema"><input data-vje-ujt="' + i + "-" + ci + '" placeholder="Új téma (' + esc(c.cim) + ')…" aria-label="Új téma"><button type="button" class="kilep" data-vje-ujtg="' + i + "-" + ci + '">+ Téma</button></div>' : "") + "</div>";
+    }).join("") + (VJE.szerk ? '<p style="text-align:right;margin:16px 0 0"><button type="button" class="kilep" data-vje-eltavolit="' + i + '">' + esc(e.nev) + " eltávolítása a vezetőjelöltek közül</button></p>" : "") + "</div>";
   }
-  /** Áttekintő: sorok a témák (a G.O.B.L.A. sorrendjében), oszlopok a vezetőjelöltek. Kattintás: nincs → leoktatva → vizsgázott → nincs. */
+  /** Áttekintő: sorok a témák (az első előfordulás sorrendjében), oszlopok a vezetőjelöltek. Kattintás: nincs → leoktatva → vizsgázott → nincs. */
   function vjeMatrix(d) {
     var csop = [], idx = {};
     d.emberek.forEach(function (e) {
       e.csoportok.forEach(function (c, ci) {
         if (!csop[ci]) csop[ci] = { cim: c.cim, sorok: [] };
-        c.tetelek.forEach(function (t) { if (t.szoveg) return; var k = ci + "|" + vjeTemaKulcs(t.tema); if (!(k in idx)) { idx[k] = 1; csop[ci].sorok.push({ tema: t.tema.trim(), k: k }); } });
+        c.tetelek.forEach(function (t) { if (!vjePip(t)) return; var k = ci + "|" + vjeTemaKulcs(t.tema); if (!(k in idx)) { idx[k] = 1; csop[ci].sorok.push({ tema: t.tema.trim(), k: k }); } });
       });
     });
     var h = '<div class="vje-jelm"><span><span class="vje-c" style="display:inline-block"></span> nincs</span><span><span class="vje-c l" style="display:inline-grid;place-items:center">L</span> leoktatva</span>' +
@@ -1700,7 +1713,7 @@ var GOOGLE_CLIENT_ID = "999225694231-2mss6tomkc726fute26bc5krj9l94qb4.apps.googl
       c.sorok.forEach(function (s) {
         h += "<tr><td>" + esc(s.tema) + "</td>" + d.emberek.map(function (e, ei) {
           var t = null, ti = -1;
-          if (e.csoportok[ci]) e.csoportok[ci].tetelek.forEach(function (x, j) { if (!x.szoveg && ci + "|" + vjeTemaKulcs(x.tema) === s.k) { t = x; ti = j; } });
+          if (e.csoportok[ci]) e.csoportok[ci].tetelek.forEach(function (x, j) { if (vjePip(x) && ci + "|" + vjeTemaKulcs(x.tema) === s.k) { t = x; ti = j; } });
           if (!t) return '<td><span style="color:var(--line)">–</span></td>';
           return '<td><button type="button" class="vje-c' + (t.v ? " v" : t.l ? " l" : "") + '" data-vje-c="' + ei + "-" + ci + "-" + ti + '" title="' + esc(e.nev + " – " + t.tema.trim() + (t.mj ? " (" + t.mj + ")" : "")) + '">' + (t.v ? "✓" : t.l ? "L" : "") + "</button></td>";
         }).join("") + "</tr>";
@@ -1709,6 +1722,9 @@ var GOOGLE_CLIENT_ID = "999225694231-2mss6tomkc726fute26bc5krj9l94qb4.apps.googl
     return h + "</tbody></table></div>";
   }
   function vjeTetel(k) { var p = k.split("-"); return VJE.d.emberek[+p[0]].csoportok[+p[1]].tetelek[+p[2]]; }
+  /** A tétel címzése a szervernek: munkatárs + csoport + sorszám + téma (ellenőrzéshez). */
+  function vjeCim(k) { var p = k.split("-"), t = vjeTetel(k); return { munkatars_id: VJE.d.emberek[+p[0]].munkatars_id, cs: +p[1], i: +p[2], tema: t.tema }; }
+  function vjeUjratolt() { VJE.betolt = false; vjeLetolt(); }
   function vjeHiba(err) {
     alert(err.message);
     if (/megváltozott/.test(err.message)) { VJE.d = null; vjeLetolt(); rajzol(); }
@@ -1719,11 +1735,11 @@ var GOOGLE_CLIENT_ID = "999225694231-2mss6tomkc726fute26bc5krj9l94qb4.apps.googl
       var b;
       if ((b = ev.target.closest("[data-vje-mod]"))) { VJE.mod = b.dataset.vjeMod; try { localStorage.setItem("fbr_vje_mod", VJE.mod); } catch (e) {} return rajzol(); }
       if (ev.target.id === "vjeFrissit") { VJE.d = null; VJE.hiba = ""; vjeLetolt(); return rajzol(); }
-      if ((b = ev.target.closest("[data-vje-ny]"))) { var e = VJE.d.emberek[+b.dataset.vjeNy]; VJE.nyitott = VJE.nyitott === e.nev ? "" : e.nev; return rajzol(); }
+      if ((b = ev.target.closest("[data-vje-ny]"))) { var e = VJE.d.emberek[+b.dataset.vjeNy]; VJE.nyitott = VJE.nyitott === e.nev ? "" : e.nev; VJE.szerk = false; return rajzol(); }
       if ((b = ev.target.closest(".vje-p"))) {
         var t = vjeTetel(b.dataset.vjeP), mezo = b.dataset.mezo, uj = !t[mezo];
         b.disabled = true; t[mezo] = uj; b.setAttribute("aria-pressed", String(uj));
-        return vjeKuld({ muvelet: "vezetojeloltiAllit", sor: t.sor, oszlop: t.oszlop, tema: t.tema, mezo: mezo, ertek: uj })
+        return vjeKuld(Object.assign({ muvelet: "vezetojeloltiAllit", mezo: mezo, ertek: uj }, vjeCim(b.dataset.vjeP)))
           .then(function () { b.disabled = false; rajzol(); }, function (err) { t[mezo] = !uj; b.disabled = false; b.setAttribute("aria-pressed", String(!uj)); vjeHiba(err); });
       }
       if ((b = ev.target.closest("[data-vje-c]"))) {
@@ -1731,18 +1747,41 @@ var GOOGLE_CLIENT_ID = "999225694231-2mss6tomkc726fute26bc5krj9l94qb4.apps.googl
         var kov = c.v ? { l: false, v: false } : c.l ? { l: true, v: true } : { l: true, v: false };
         function mutat() { b.className = "vje-c" + (c.v ? " v" : c.l ? " l" : ""); b.textContent = c.v ? "✓" : c.l ? "L" : ""; }
         c.l = kov.l; c.v = kov.v; b.disabled = true; mutat();
-        return vjeKuld({ muvelet: "vezetojeloltiAllit", sor: c.sor, oszlop: c.oszlop, tema: c.tema, mezo: "lv", l: kov.l, v: kov.v })
+        return vjeKuld(Object.assign({ muvelet: "vezetojeloltiAllit", mezo: "lv", l: kov.l, v: kov.v }, vjeCim(b.dataset.vjeC)))
           .then(function () { b.disabled = false; }, function (err) { c.l = regi.l; c.v = regi.v; b.disabled = false; mutat(); vjeHiba(err); });
+      }
+      if (ev.target.id === "vjeSzerk") { VJE.szerk = !VJE.szerk; return rajzol(); }
+      if ((b = ev.target.closest("[data-vje-torol]"))) {
+        var tt = vjeTetel(b.dataset.vjeTorol);
+        if (!confirm("Törlöd ezt a sort?\n" + tt.tema.slice(0, 120))) return;
+        return vjeKuld({ muvelet: "vezetojeloltiMod", munkatars_id: vjeCim(b.dataset.vjeTorol).munkatars_id, torolTema: vjeCim(b.dataset.vjeTorol) }).then(vjeUjratolt, vjeHiba);
+      }
+      if ((b = ev.target.closest("[data-vje-ujtg]"))) {
+        var pp = b.dataset.vjeUjtg.split("-"), inpt = sec.querySelector('[data-vje-ujt="' + b.dataset.vjeUjtg + '"]'), tema = inpt.value.trim();
+        if (!tema) { inpt.focus(); return; }
+        b.disabled = true;
+        return vjeKuld({ muvelet: "vezetojeloltiMod", munkatars_id: VJE.d.emberek[+pp[0]].munkatars_id, ujTema: { cs: +pp[1], tema: tema, alcim: /^\d+\.\s*modul$/i.test(tema) } }).then(vjeUjratolt, function (err) { b.disabled = false; vjeHiba(err); });
+      }
+      if ((b = ev.target.closest("[data-vje-eltavolit]"))) {
+        var em = VJE.d.emberek[+b.dataset.vjeEltavolit];
+        if (!confirm(em.nev + " eltávolítása a vezetőjelöltek közül? A pipái és megjegyzései is törlődnek.")) return;
+        return vjeKuld({ muvelet: "vezetojeloltiMod", munkatars_id: em.munkatars_id, torol: true }).then(function () { VJE.nyitott = ""; VJE.szerk = false; vjeUjratolt(); }, vjeHiba);
       }
       if (ev.target.id === "vjeUjGomb") {
         var id = document.getElementById("vjeUjMt").value, hb = document.getElementById("vjeUjHiba");
         if (!id) { hb.textContent = "Válassz munkatársat."; return; }
         var g = ev.target; g.disabled = true; g.textContent = "Felvétel…";
         return vjeKuld({ muvelet: "vezetojeloltiUj", munkatars_id: id, szint: document.getElementById("vjeUjSzint").value.trim() })
-          .then(function (u) { VJE.nyitott = u && u.ember ? u.ember.nev : ""; VJE.mod = "kartya"; VJE.d = null; vjeLetolt(); rajzol(); },
+          .then(function (u) { VJE.nyitott = u && u.nev ? u.nev : ""; VJE.mod = "kartya"; VJE.d = null; vjeLetolt(); rajzol(); },
             function (err) { hb.textContent = err.message; g.disabled = false; g.textContent = "+ Felvétel"; });
       }
     };
+    sec.querySelectorAll("[data-vje-szint]").forEach(function (inp) {
+      var e = VJE.d.emberek[+inp.dataset.vjeSzint];
+      function ment() { var v = inp.value.trim(); if (v === (e.szint || "")) return; var regi = e.szint; e.szint = v; vjeKuld({ muvelet: "vezetojeloltiMod", munkatars_id: e.munkatars_id, szint: v }).catch(function (err) { e.szint = regi; vjeHiba(err); }); }
+      inp.addEventListener("blur", ment); inp.addEventListener("keydown", function (ev) { if (ev.key === "Enter") { ev.preventDefault(); inp.blur(); } });
+    });
+    sec.querySelectorAll("[data-vje-ujt]").forEach(function (inp) { inp.addEventListener("keydown", function (ev) { if (ev.key === "Enter") { ev.preventDefault(); var g = sec.querySelector('[data-vje-ujtg="' + inp.dataset.vjeUjt + '"]'); if (g) g.click(); } }); });
     var sel = document.getElementById("vjeUjMt");
     if (sel) sel.onchange = function () { var o = sel.options[sel.selectedIndex], sz = document.getElementById("vjeUjSzint"); if (o && !sz.value) sz.value = o.dataset.poz || ""; };
     sec.querySelectorAll("[data-vje-mj]").forEach(function (inp) {
@@ -1750,7 +1789,7 @@ var GOOGLE_CLIENT_ID = "999225694231-2mss6tomkc726fute26bc5krj9l94qb4.apps.googl
         var t = vjeTetel(inp.dataset.vjeMj), v = inp.value.trim();
         if (v === (t.mj || "")) return;
         var regi = t.mj; t.mj = v;
-        vjeKuld({ muvelet: "vezetojeloltiAllit", sor: t.sor, oszlop: t.oszlop, tema: t.tema, mezo: "m", ertek: v }).catch(function (err) { t.mj = regi; vjeHiba(err); });
+        vjeKuld(Object.assign({ muvelet: "vezetojeloltiAllit", mezo: "m", ertek: v }, vjeCim(inp.dataset.vjeMj))).catch(function (err) { t.mj = regi; vjeHiba(err); });
       }
       inp.addEventListener("blur", ment);
       inp.addEventListener("keydown", function (ev) { if (ev.key === "Enter") { ev.preventDefault(); inp.blur(); } });

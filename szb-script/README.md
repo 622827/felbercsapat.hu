@@ -76,26 +76,27 @@ felbercsapat.hu-ra csak **„Bejelentkezés Google-fiókkal”** gombbal lehet b
 6. Az Apps Scriptben a kód bemásolása után futtasd egyszer a **`googleEngedely`** függvényt (▶ Futtatás), és engedélyezd
    a „külső szolgáltatáshoz csatlakozás” jogot, majd telepíts **új verziót**.
 
-## Vezetőjelöltek (G.O.B.L.A.)
+## Vezetőjelöltek
 
-A főoldalon (eredményjelző) a **🎓 Vezetőjelöltek** fület csak az admin látja (`vezetojeloltiOsszes`). A „G.O.B.L.A.”
-Google-táblázat „Alap” lapját mutatja (`GOBLA_TABLAZAT_ID`), egyszerre minden vezetőjelöltet:
+A főoldalon (eredményjelző) a **🎓 Vezetőjelöltek** fület csak az admin látja. Az adatok a táblázat
+**„Vezetőjelöltek”** lapján vannak: személyenként egy sor, a „csoportok” oszlopban JSON-ban a témák a pipákkal
+(l = leoktattam, v = vizsgázott) és a megjegyzésekkel. Ezt a lapot kézzel ne szerkeszd, mindent az oldalon lehet:
 - **Kártyák:** személyenként haladás csoportonként („Mérés indításhoz”, „Előléptetéshez”, „Vezetőként”); kattintásra
-  lenyílik a teljes lista „Leoktattam” / „Vizsgázott” pipákkal és megjegyzéssel.
+  lenyílik a teljes lista pipákkal, megjegyzéssel és a szinttel. A „✏️ Témák szerkesztése” gombbal téma vehető fel és
+  törölhető, és itt lehet valakit eltávolítani a vezetőjelöltek közül.
 - **Áttekintő táblázat:** témák × vezetőjelöltek; egy kattintás: nincs → leoktatva (L) → vizsgázott (✓) → nincs.
-- **Új vezetőjelölt:** a lap aljára kerül egy másolat az első, név nélküli sablonblokkból.
+- **Új vezetőjelölt:** az alap témalistával (`VJ_SABLON` a `Code.gs`-ben) kerül fel.
 
-Minden pipa és megjegyzés közvetlenül a táblázat celláiba kerül, a táblázat marad az adatforrás. Írás előtt a szerver
-ellenőrzi a téma szövegét, így ha közben sorok csúsztak el, nem ír rossz helyre.
+Az adatok 2026 decemberében egyszer átkerültek ide a „G.O.B.L.A.” táblázatból; azt az oldal azóta nem olvassa és nem írja.
 
 ## Brigádok és vizsgáztatás
 
 A bal oldali sávban a **🎓 Brigádok és vizsgáztatás** gombot az admin, a csapatvezetők és a megtekintő látja. A vezető
 csak a saját csapata tagjait látja és vizsgáztathatja, a megtekintő csak olvas.
 - **Brigádok:** vezetőjelölti csoportok, a táblázat „Brigádok” lapján (tagok: munkatárs-azonosítók vesszővel).
-- **Vizsgáztatás:** vizsga neve, dátum, brigád, vizsgázók és témák (a G.O.B.L.A. sablonjából vagy saját), majd
+- **Vizsgáztatás:** vizsga neve, dátum, brigád, vizsgázók és témák (az alap témalistából vagy saját), majd
   személyenként és témánként 1–5 pont, megjegyzés és összegzés. Mentéskor a „Vizsgák” lapra kerül, vizsgázónként egy
-  sorba (a pontok JSON-ban). A G.O.B.L.A. pipáit nem állítja: azokat kézzel kell pipálni.
+  sorba (a pontok JSON-ban). A vezetőjelölti pipákat nem állítja: azokat a főoldalon kell pipálni.
 - **Eredmények:** vizsgaalkalmanként egy táblázat (téma × vizsgázó), átlaggal; szűrhető brigádra és személyre,
   szerkeszthető és törölhető.
 
