@@ -942,7 +942,7 @@ var GOOGLE_CLIENT_ID = "999225694231-2mss6tomkc726fute26bc5krj9l94qb4.apps.googl
     if (!VZ.kert && !VZ.betolt) { VZ.kert = true; vzLetolt(); }
     if (!BE.kert && !BE.betolt) { BE.kert = true; beLetolt(); }
     if (!VJE.kert && !VJE.betolt) { VJE.kert = true; vjeLetolt(); }
-    var vanVje = !!VJE.jog;
+    var vanVje = !!(VJE.jog || BE.admin);   // adminnak mindig látszik; ha a szerver még régi, a fülön kiírjuk
     var vanVz = !!VZ.jog;
     var vanBd = !!BD.jog;
     var nezet = S.nezet === "pipeline" || S.nezet === "csapatfa" || (S.nezet === "rekord" && rh) || (S.nezet === "meres" && vanMeres) || (S.nezet === "bedolgozas" && vanBd) || (S.nezet === "vezetoi" && vanVz) || (S.nezet === "vjelolt" && vanVje) ? S.nezet : (rh ? "rekord" : "pipeline");
@@ -1625,11 +1625,13 @@ var GOOGLE_CLIENT_ID = "999225694231-2mss6tomkc726fute26bc5krj9l94qb4.apps.googl
   function vjeLetolt(ujra) {
     if (VJE.betolt || !SZB_API || !szbToken()) return;
     VJE.betolt = true;
-    fetch(SZB_API, { method: "POST", body: JSON.stringify({ muvelet: "vezetojeloltiOsszes", token: szbToken() }) }).then(function (r) { return r.json(); }).then(function (d) {
+    var REGI = "A szerver még a régi Apps Script-kódot futtatja. Másold be az új Code.gs-t, és telepítsd újra: Telepítés → Telepítések kezelése → ✏️ → Verzió: Új verzió → Telepítés.";
+    fetch(SZB_API, { method: "POST", body: JSON.stringify({ muvelet: "vezetojeloltiOsszes", token: szbToken() }) })
+      .then(function (r) { return r.text(); }).then(function (t) { try { return JSON.parse(t); } catch (e) { return { hiba: REGI }; } }).then(function (d) {
       VJE.betolt = false;
       if (d && d.kod === "auth" && !ujra && FBR.szbBelep) return FBR.szbBelep().then(function (ok) { if (ok) vjeLetolt(true); });
       var volt = VJE.jog;
-      if (!d || d.hiba) { VJE.hiba = (d && d.hiba) || "Nem sikerült betölteni."; if (S.data && S.nezet === "vjelolt") rajzol(); return; }
+      if (!d || d.hiba) { VJE.hiba = !d || /Ismeretlen művelet/.test(d.hiba) ? REGI : d.hiba; if (S.data && S.nezet === "vjelolt") rajzol(); return; }
       VJE.jog = !!d.jog; VJE.d = d.jog ? d : null; VJE.hiba = "";
       try { localStorage.setItem("fbr_vje_jog", VJE.jog ? "1" : ""); } catch (e) {}
       if (S.data && (S.nezet === "vjelolt" || volt !== VJE.jog)) rajzol();
