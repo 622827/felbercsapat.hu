@@ -796,10 +796,12 @@ var GOOGLE_CLIENT_ID = "999225694231-2mss6tomkc726fute26bc5krj9l94qb4.apps.googl
    * "Név": "Pozíció" – ha a táblázatban is javítva lesz, ez nem árt, akkor törölhető.
    */
   var POZICIO_JAVITAS = { "Horváth-Varga Péter": "Spec", "Nagy Mila": "VJ", "Majoros Dávid": "VJ", "Szolnoki Imre": "VJ", "Szekér Anna": "VJ" };
+  var SZINT_JAVITAS = { "Kovács S. József": "R2" };
   function pozicioJavit(d) {
-    var j = {}; Object.keys(POZICIO_JAVITAS).forEach(function (n) { j[faNev(n).toLowerCase()] = POZICIO_JAVITAS[n]; });
+    var j = {}, sz = {}; Object.keys(POZICIO_JAVITAS).forEach(function (n) { j[faNev(n).toLowerCase()] = POZICIO_JAVITAS[n]; });
+    Object.keys(SZINT_JAVITAS).forEach(function (n) { sz[faNev(n).toLowerCase()] = SZINT_JAVITAS[n]; });
     (d.honapok || []).forEach(function (h) { h.csapatok.forEach(function (c) { c.tagok.forEach(function (t) {
-      var p = j[faNev(t.nev).toLowerCase()]; if (p) t.poz = p;
+      var k = faNev(t.nev).toLowerCase(), p = j[k]; if (p) t.poz = p; if (sz[k]) t.szint = sz[k];
     }); }); });
   }
   function alapHonap(hk) {
