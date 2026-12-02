@@ -76,6 +76,16 @@ felbercsapat.hu-ra csak **„Bejelentkezés Google-fiókkal”** gombbal lehet b
 6. Az Apps Scriptben a kód bemásolása után futtasd egyszer a **`googleEngedely`** függvényt (▶ Futtatás), és engedélyezd
    a „külső szolgáltatáshoz csatlakozás” jogot, majd telepíts **új verziót**.
 
+## Vezetőjelölti (G.O.B.L.A.)
+
+A munkatárs adatlapján a **🎓 Vezetőjelölti** fület csak az admin látja. A „G.O.B.L.A.” Google-táblázat „Alap” lapját
+mutatja (`GOBLA_TABLAZAT_ID`): személyenként a „Mérés indításhoz”, „Előléptetéshez” és „Vezetőként” témákat
+„Leoktattam” / „Vizsgázott” pipával és megjegyzéssel. Az oldalon tett pipák és megjegyzések közvetlenül a táblázat
+celláiba kerülnek, a táblázat marad az adatforrás. A személyt a blokk fejlécéből („Név - Szint”) a név alapján párosítja.
+Aki még nincs benne, azt a fülön egy gombbal fel lehet venni: ekkor a lap aljára kerül egy másolat az első, név nélküli
+sablonblokkból.
+
+
 ## Használat
 
 - Belépés: felbercsapat.hu → **Kontroll SZB** gomb (vagy közvetlenül: felbercsapat.hu/szb.html).
