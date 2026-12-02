@@ -78,7 +78,7 @@ felbercsapat.hu-ra csak **„Bejelentkezés Google-fiókkal”** gombbal lehet b
 
 ## Vezetőjelöltek
 
-A főoldalon (eredményjelző) a **🎓 Vezetőjelöltek** fület csak az admin látja. Az adatok a táblázat
+A főoldalon (eredményjelző) a **🎓 Vezetőjelölti** fület csak az admin látja. Az adatok a táblázat
 **„Vezetőjelöltek”** lapján vannak: személyenként egy sor, a „csoportok” oszlopban JSON-ban a témák a pipákkal
 (l = leoktattam, v = vizsgázott) és a megjegyzésekkel. Ezt a lapot kézzel ne szerkeszd, mindent az oldalon lehet:
 - **Kártyák:** személyenként haladás csoportonként („Mérés indításhoz”, „Előléptetéshez”, „Vezetőként”); kattintásra
