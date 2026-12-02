@@ -76,15 +76,17 @@ felbercsapat.hu-ra csak **„Bejelentkezés Google-fiókkal”** gombbal lehet b
 6. Az Apps Scriptben a kód bemásolása után futtasd egyszer a **`googleEngedely`** függvényt (▶ Futtatás), és engedélyezd
    a „külső szolgáltatáshoz csatlakozás” jogot, majd telepíts **új verziót**.
 
-## Vezetőjelölti (G.O.B.L.A.)
+## Vezetőjelöltek (G.O.B.L.A.)
 
-A munkatárs adatlapján a **🎓 Vezetőjelölti** fület csak az admin látja. A „G.O.B.L.A.” Google-táblázat „Alap” lapját
-mutatja (`GOBLA_TABLAZAT_ID`): személyenként a „Mérés indításhoz”, „Előléptetéshez” és „Vezetőként” témákat
-„Leoktattam” / „Vizsgázott” pipával és megjegyzéssel. Az oldalon tett pipák és megjegyzések közvetlenül a táblázat
-celláiba kerülnek, a táblázat marad az adatforrás. A személyt a blokk fejlécéből („Név - Szint”) a név alapján párosítja.
-Aki még nincs benne, azt a fülön egy gombbal fel lehet venni: ekkor a lap aljára kerül egy másolat az első, név nélküli
-sablonblokkból.
+A főoldalon (eredményjelző) a **🎓 Vezetőjelöltek** fület csak az admin látja (`vezetojeloltiOsszes`). A „G.O.B.L.A.”
+Google-táblázat „Alap” lapját mutatja (`GOBLA_TABLAZAT_ID`), egyszerre minden vezetőjelöltet:
+- **Kártyák:** személyenként haladás csoportonként („Mérés indításhoz”, „Előléptetéshez”, „Vezetőként”); kattintásra
+  lenyílik a teljes lista „Leoktattam” / „Vizsgázott” pipákkal és megjegyzéssel.
+- **Áttekintő táblázat:** témák × vezetőjelöltek; egy kattintás: nincs → leoktatva (L) → vizsgázott (✓) → nincs.
+- **Új vezetőjelölt:** a lap aljára kerül egy másolat az első, név nélküli sablonblokkból.
 
+Minden pipa és megjegyzés közvetlenül a táblázat celláiba kerül, a táblázat marad az adatforrás. Írás előtt a szerver
+ellenőrzi a téma szövegét, így ha közben sorok csúsztak el, nem ír rossz helyre.
 
 ## Brigádok és vizsgáztatás
 

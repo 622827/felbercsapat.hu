@@ -100,6 +100,7 @@ function kezel_(k) {
     case 'brigadTorol': return zarral_(function () { return brigadTorol_(en, k.id); });
     case 'vizsgaMent': return zarral_(function () { return vizsgaMent_(en, k); });
     case 'vizsgaTorol': return zarral_(function () { return vizsgaTorol_(en, k.id); });
+    case 'vezetojeloltiOsszes': return en.szerep === 'admin' ? vjOsszes_() : { jog: false };
     case 'vezetojelolti': admin_(en); return vjAdat_(k.munkatars_id);
     case 'vezetojeloltiAllit': admin_(en); return zarral_(function () { return vjAllit_(en, k); });
     case 'vezetojeloltiUj': admin_(en); return zarral_(function () { return vjUj_(k.munkatars_id, k.szint); });
@@ -2091,6 +2092,21 @@ function vjTartalom_(ertekek, b) {
   return csoportok;
 }
 
+/** Az összes vezetőjelölt egyszerre (a főoldali áttekintőhöz), és akiket még fel lehet venni. */
+function vjOsszes_() {
+  const lap = vjLap_(), ertekek = lap.getDataRange().getValues(), blokkok = vjBlokkok_(ertekek);
+  const mt = sorok_('Munkatársak').filter(function (m) { return m.aktiv !== 'nem'; });
+  const nevId = {}; mt.forEach(function (m) { nevId[nevNorm_(m.nev)] = m.id; });
+  const emberek = blokkok.filter(function (b) { return b.nev; }).map(function (b) {
+    return { nev: b.nev, szint: b.szint, munkatars_id: nevId[nevNorm_(b.nev)] || '', sor: b.fejSor || b.csoportSor, csoportok: vjTartalom_(ertekek, b) };
+  });
+  const bent = {}; emberek.forEach(function (e) { bent[nevNorm_(e.nev)] = true; });
+  return {
+    jog: true, url: 'https://docs.google.com/spreadsheets/d/' + GOBLA_TABLAZAT_ID + '/edit#gid=' + lap.getSheetId(), emberek: emberek,
+    felveheto: mt.filter(function (m) { return !bent[nevNorm_(m.nev)]; }).map(function (m) { return { id: m.id, nev: m.nev, pozicio: m.pozicio, csapat: m.csapat }; })
+  };
+}
+
 function vjMunkatars_(id) {
   const m = sorok_('Munkatársak').filter(function (x) { return x.id === String(id || ''); })[0];
   if (!m) hiba_('Nincs ilyen munkatárs.');
@@ -2113,10 +2129,16 @@ function vjAdat_(mtId) {
 function vjAllit_(en, k) {
   const lap = vjLap_(), sor = Number(k.sor), oszlop = Number(k.oszlop);
   if (!(sor >= 1) || VJ_CSOPORT_OSZLOP.indexOf(oszlop) < 0) hiba_('Hibás cella.');
-  const mezo = { l: 1, v: 2, m: 3 }[k.mezo];
-  if (!mezo) hiba_('Hibás mező.');
   const tema = String(lap.getRange(sor, oszlop).getValue()).trim();
   if (tema !== String(k.tema || '').trim()) hiba_('A G.O.B.L.A. táblázat közben megváltozott. Frissítsd az oldalt (↻), és próbáld újra.', 'elavult');
+  if (k.mezo === 'lv') {   // Leoktattam és Vizsgázott egyszerre (az áttekintő táblázat egy kattintása)
+    const r = lap.getRange(sor, oszlop + 1, 1, 2), regi = r.getValues()[0];
+    if ([regi[0], regi[1]].some(function (x) { return x !== true && x !== false; })) hiba_('Ez a cella nem pipa a táblázatban.');
+    r.setValues([[!!k.l, !!k.v]]);
+    return { ok: true };
+  }
+  const mezo = { l: 1, v: 2, m: 3 }[k.mezo];
+  if (!mezo) hiba_('Hibás mező.');
   const cella = lap.getRange(sor, oszlop + mezo);
   if (mezo === 3) cella.setValue(String(k.ertek || '').trim());
   else {

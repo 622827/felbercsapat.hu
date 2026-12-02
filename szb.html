@@ -601,7 +601,7 @@ var SZB_API = "https://script.google.com/macros/s/AKfycbz-b4P9aSq3he5q8enKIR3jfd
     if (!m) { main.innerHTML = '<div class="kezdo"><div><h2>Válassz munkatársat</h2><p>Bal oldalt kattints egy névre: ott írhatod az SZB jegyzetet és a megbeszélt feladatokat.</p></div></div>'; return; }
     S.ful = lsGet("szb_ful") || S.ful;   // a legutóbb választott fül (ha ennél a munkatársnál nincs, alább módosul)
     if (S.ful === "csapat" && !vezetoPoz(m)) S.ful = "pipeline";
-    if (S.ful === "vj" && !admin()) S.ful = "pipeline";   // a vezetőjelölti fül csak az adminé
+    if (S.ful === "vj") S.ful = "pipeline";   // a vezetőjelölti rész a főoldalra költözött
     if (m.csakSzb) S.ful = "szb";   // felettesként csak a Kontroll SZB-je látszik
     if (S.sajatMod) {
       var vp = vezetoPoz(m), sf = vp && S.ful === "csapat" ? "csapat" : "pipeline";
@@ -632,10 +632,8 @@ var SZB_API = "https://script.google.com/macros/s/AKfycbz-b4P9aSq3he5q8enKIR3jfd
       '<div class="fulek" role="tablist" aria-label="Munkatárs menü">' +
         (m.csakSzb ? "" : '<button type="button" role="tab" data-ful="pipeline" aria-selected="' + (S.ful === "pipeline") + '"><span aria-hidden="true">📈</span>Ügyfeleim</button>') +
         '<button type="button" role="tab" data-ful="szb" aria-selected="' + (S.ful === "szb") + '"><span aria-hidden="true">📝</span>' + (mtars() ? "Teendők" : "Kontroll SZB") + "</button>" +
-        (vezetoPoz(m) && !m.csakSzb ? '<button type="button" role="tab" data-ful="csapat" aria-selected="' + (S.ful === "csapat") + '"><span aria-hidden="true">🤝</span>Csapatépítés</button>' : "") +
-        (admin() && !m.csakSzb ? '<button type="button" role="tab" data-ful="vj" aria-selected="' + (S.ful === "vj") + '"><span aria-hidden="true">🎓</span>Vezetőjelölti</button>' : "") + "</div>" +
+        (vezetoPoz(m) && !m.csakSzb ? '<button type="button" role="tab" data-ful="csapat" aria-selected="' + (S.ful === "csapat") + '"><span aria-hidden="true">🤝</span>Csapatépítés</button>' : "") + + "</div>" +
       '<div id="fulCsapat" class="ful"' + (S.ful === "csapat" ? "" : " hidden") + '><div id="csapatEpites"></div></div>' +
-      '<div id="fulVj" class="ful"' + (S.ful === "vj" ? "" : " hidden") + '><div id="vezetojelolti"></div></div>' +
       '<div id="fulValaszt" class="ures"' + (S.ful ? " hidden" : "") + '>Válaszd ki fent, mit nyitsz meg: <b>Ügyfeleim</b> vagy <b>Kontroll SZB</b>.</div>' +
       '<div id="fulPipeline" class="ful"' + (S.ful === "pipeline" ? "" : " hidden") + '><section><div id="pipe" class="pipe"><p class="ures">Ügyfelek betöltése…</p></div></section></div>' +
       '<div id="fulSzb" class="ful"' + (S.ful === "szb" ? "" : " hidden") + '>' +
@@ -653,14 +651,12 @@ var SZB_API = "https://script.google.com/macros/s/AKfycbz-b4P9aSq3he5q8enKIR3jfd
       var b = e.target.closest("[data-ful]"); if (!b) return;
       S.ful = b.dataset.ful; lsSet("szb_ful", S.ful);
       this.querySelectorAll("[data-ful]").forEach(function (x) { x.setAttribute("aria-selected", String(x === b)); });
-      $("fulValaszt").hidden = true; $("fulPipeline").hidden = S.ful !== "pipeline"; $("fulSzb").hidden = S.ful !== "szb"; $("fulCsapat").hidden = S.ful !== "csapat"; $("fulVj").hidden = S.ful !== "vj";
+      $("fulValaszt").hidden = true; $("fulPipeline").hidden = S.ful !== "pipeline"; $("fulSzb").hidden = S.ful !== "szb"; $("fulCsapat").hidden = S.ful !== "csapat";
       if (S.ful === "pipeline") pipeBetolt(m.id);
       if (S.ful === "csapat") rajzolPrezik(m.id);
-      if (S.ful === "vj") rajzolVj(m.id);
     });
     if (S.ful === "pipeline") pipeBetolt(m.id);
     if (S.ful === "csapat") rajzolPrezik(m.id);
-    if (S.ful === "vj") rajzolVj(m.id);
     var v = $("vissza"); if (v) v.onclick = function () { $("app").classList.remove("reszletben"); S.sel = null; try { history.replaceState(null, "", "#"); } catch (e) {} rajzolLista(); };
     if ($("jegyzetMezok")) $("jegyzetMezok").addEventListener("input", function (e) { if (e.target.tagName === "TEXTAREA") { szbNoveszt(e.target); lsSet("szb_vazlat_" + m.id, JSON.stringify(szbErtekek($("jegyzetMezok")))); } });
     if ($("jegyzetMezok")) $("jegyzetMezok").querySelectorAll("textarea").forEach(szbNoveszt);
@@ -677,86 +673,6 @@ var SZB_API = "https://script.google.com/macros/s/AKfycbz-b4P9aSq3he5q8enKIR3jfd
       this.querySelectorAll("button").forEach(function (x) { x.setAttribute("aria-pressed", String(x === b)); });
     });
     rajzolJegyzetek(); rajzolFeladatok(); rajzolAllapot();
-  }
-
-  /* ---------- vezetőjelölti: a G.O.B.L.A. táblázat (csak admin) ----------
-     A szerver közvetlenül a táblázatot olvassa és írja; itt csak megjelenítjük és pipálunk. */
-  var VJ = { adat: {}, hiba: {}, tolt: {} };
-  function vjBetolt(mtId, friss) {
-    if (VJ.tolt[mtId] || (VJ.adat[mtId] && !friss)) return;
-    VJ.tolt[mtId] = true;
-    api("vezetojelolti", { munkatars_id: mtId }).then(function (d) { VJ.adat[mtId] = d; VJ.hiba[mtId] = ""; })
-      .catch(function (err) { VJ.hiba[mtId] = err.message; })
-      .then(function () { VJ.tolt[mtId] = false; if (S.ful === "vj" && S.sel === mtId) rajzolVj(mtId); });
-  }
-  function rajzolVj(mtId) {
-    var el = $("vezetojelolti"); if (!el) return;
-    if (el.contains(document.activeElement) && document.activeElement.classList.contains("vj-mj")) return; // írás közben nem rajzolunk újra
-    var d = VJ.adat[mtId], m = S.mt.filter(function (x) { return x.id === mtId; })[0] || {};
-    if (!d) {
-      el.innerHTML = VJ.hiba[mtId] ? '<p class="hiba">' + esc(VJ.hiba[mtId]) + ' <button class="link" type="button" id="vjUjra">Újra</button></p>' : '<p class="ures">G.O.B.L.A. betöltése…</p>';
-      if ($("vjUjra")) $("vjUjra").onclick = function () { VJ.hiba[mtId] = ""; vjBetolt(mtId, true); rajzolVj(mtId); };
-      vjBetolt(mtId); return;
-    }
-    var fej = '<div class="vj-fej"><span class="vj-meta">Forrás: G.O.B.L.A. táblázat · csak te látod</span><span class="jobbra">' +
-      '<button class="gomb halk" type="button" id="vjFrissit">↻ Frissítés</button><a class="gomb halk" href="' + esc(d.url) + '" target="_blank" rel="noopener">Táblázat ↗</a></span></div>';
-    if (!d.ember) {
-      el.innerHTML = fej + '<section><h3>' + esc(m.nev || d.nev) + ' még nincs a G.O.B.L.A.-ban</h3><p class="vj-meta" style="margin:0 0 12px">Felveszem a táblázat aljára az üres sablonnal (minden pipa üres). ' +
-        (d.nevek && d.nevek.length ? "Most benne vannak: " + esc(d.nevek.join(", ")) + "." : "") + "</p>" +
-        '<div class="sor"><label for="vjSzint">Szint</label><input class="mezo" id="vjSzint" style="max-width:140px" value="' + esc(m.pozicio || "") + '" placeholder="pl. R2">' +
-        '<span class="hiba" id="vjUjHiba"></span><button class="gomb jobbra" type="button" id="vjUj">Felvétel a G.O.B.L.A.-ba</button></div></section>';
-      $("vjUj").onclick = function () {
-        var b = this; b.disabled = true; b.textContent = "Felvétel…";
-        api("vezetojeloltiUj", { munkatars_id: mtId, szint: $("vjSzint").value.trim() }).then(function (u) { VJ.adat[mtId] = u; toast("Felvéve a G.O.B.L.A.-ba"); rajzolVj(mtId); })
-          .catch(function (err) { $("vjUjHiba").textContent = err.message; b.disabled = false; b.textContent = "Felvétel a G.O.B.L.A.-ba"; });
-      };
-      $("vjFrissit").onclick = function () { VJ.adat[mtId] = null; vjBetolt(mtId, true); rajzolVj(mtId); };
-      return;
-    }
-    var e = d.ember, osszL = 0, osszV = 0, osszN = 0;
-    var csempek = e.csoportok.map(function (c) {
-      var t = c.tetelek.filter(function (x) { return !x.szoveg; }), l = t.filter(function (x) { return x.l; }).length, v = t.filter(function (x) { return x.v; }).length;
-      osszL += l; osszV += v; osszN += t.length;
-      return '<div class="vj-cs"><span>' + esc(c.cim) + "</span><b>" + v + " / " + t.length + ' vizsga</b><div class="vj-sav" title="Vizsgázott"><i style="width:' + (t.length ? Math.round(v / t.length * 100) : 0) + '%"></i></div><small class="vj-meta">' + l + " leoktatva</small></div>";
-    }).join("");
-    var html = fej + '<div class="pcsempek" style="margin-bottom:16px"><div class="vj-cs"><span>' + esc(e.nev) + (e.szint ? " · " + esc(e.szint) : "") + "</span><b>" + osszV + " / " + osszN + ' vizsga</b><div class="vj-sav"><i style="width:' +
-      (osszN ? Math.round(osszV / osszN * 100) : 0) + '%"></i></div><small class="vj-meta">' + osszL + " leoktatva</small></div>" + csempek + "</div>";
-    e.csoportok.forEach(function (c, ci) {
-      html += "<section><h3>" + esc(c.cim) + '</h3><div class="vj-lista">' + c.tetelek.map(function (t, ti) {
-        if (t.szoveg) return t.alcim ? '<h4 class="vj-alcim">' + esc(t.tema) + "</h4>" : '<p class="vj-szoveg">' + esc(t.tema) + "</p>";
-        var k = ci + "-" + ti;
-        return '<div class="vj-t' + (t.l && t.v ? " kesz" : "") + '"><b>' + esc(t.tema) + '</b><span class="vj-pipak">' +
-          '<button type="button" class="vj-p" data-vj="' + k + '" data-mezo="l" aria-pressed="' + !!t.l + '">Leoktattam</button>' +
-          '<button type="button" class="vj-p" data-vj="' + k + '" data-mezo="v" aria-pressed="' + !!t.v + '">Vizsgázott</button></span>' +
-          '<input class="vj-mj" data-vj="' + k + '" value="' + esc(t.mj) + '" placeholder="Megjegyzés (pl. 5/4)…" aria-label="' + esc(t.tema) + ' – megjegyzés"></div>';
-      }).join("") + "</div></section>";
-    });
-    el.innerHTML = html;
-    function tetel(k) { var p = k.split("-"); return e.csoportok[+p[0]].tetelek[+p[1]]; }
-    function hiba(err) {
-      toast(err.message);
-      if (/megváltozott/.test(err.message)) { VJ.adat[mtId] = null; vjBetolt(mtId, true); }
-    }
-    $("vjFrissit").onclick = function () { VJ.adat[mtId] = null; vjBetolt(mtId, true); rajzolVj(mtId); };
-    el.onclick = function (ev) {
-      var b = ev.target.closest(".vj-p"); if (!b) return;
-      var t = tetel(b.dataset.vj), mezo = b.dataset.mezo, uj = !t[mezo];
-      b.disabled = true; t[mezo] = uj; b.setAttribute("aria-pressed", String(uj));
-      api("vezetojeloltiAllit", { sor: t.sor, oszlop: t.oszlop, tema: t.tema, mezo: mezo, ertek: uj })
-        .then(function () { b.disabled = false; rajzolVj(mtId); })
-        .catch(function (err) { t[mezo] = !uj; b.disabled = false; b.setAttribute("aria-pressed", String(!uj)); hiba(err); });
-    };
-    el.querySelectorAll(".vj-mj").forEach(function (inp) {
-      function ment() {
-        var t = tetel(inp.dataset.vj), v = inp.value.trim();
-        if (v === (t.mj || "")) return;
-        var regi = t.mj; t.mj = v;
-        api("vezetojeloltiAllit", { sor: t.sor, oszlop: t.oszlop, tema: t.tema, mezo: "m", ertek: v }).then(function () { toast("Megjegyzés mentve"); })
-          .catch(function (err) { t.mj = regi; hiba(err); });
-      }
-      inp.addEventListener("blur", ment);
-      inp.addEventListener("keydown", function (ev) { if (ev.key === "Enter") { ev.preventDefault(); inp.blur(); } });
-    });
   }
 
   /* ---------- brigádok és vizsgáztatás (admin + vezetők) ---------- */
