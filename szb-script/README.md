@@ -86,6 +86,18 @@ Aki még nincs benne, azt a fülön egy gombbal fel lehet venni: ekkor a lap alj
 sablonblokkból.
 
 
+## Brigádok és vizsgáztatás
+
+A bal oldali sávban a **🎓 Brigádok és vizsgáztatás** gombot az admin, a csapatvezetők és a megtekintő látja. A vezető
+csak a saját csapata tagjait látja és vizsgáztathatja, a megtekintő csak olvas.
+- **Brigádok:** vezetőjelölti csoportok, a táblázat „Brigádok” lapján (tagok: munkatárs-azonosítók vesszővel).
+- **Vizsgáztatás:** vizsga neve, dátum, brigád, vizsgázók és témák (a G.O.B.L.A. sablonjából vagy saját), majd
+  személyenként és témánként 1–5 pont, megjegyzés és összegzés. Mentéskor a „Vizsgák” lapra kerül, vizsgázónként egy
+  sorba (a pontok JSON-ban). A G.O.B.L.A. pipáit nem állítja: azokat kézzel kell pipálni.
+- **Eredmények:** vizsgaalkalmanként egy táblázat (téma × vizsgázó), átlaggal; szűrhető brigádra és személyre,
+  szerkeszthető és törölhető.
+
+
 ## Használat
 
 - Belépés: felbercsapat.hu → **Kontroll SZB** gomb (vagy közvetlenül: felbercsapat.hu/szb.html).
