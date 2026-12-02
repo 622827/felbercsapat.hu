@@ -100,7 +100,7 @@ function kezel_(k) {
     case 'feladatMent': return zarral_(function () { return feladatMent_(en, k); });
     case 'feladatAllit': return zarral_(function () { return feladatAllit_(en, k.id, !!k.kesz); });
     case 'feladatTorol': return zarral_(function () { return feladatTorol_(en, k.id); });
-    case 'meresek': return meresek_(en);
+    case 'meresek': return meresek_(en, !!k.friss);
     case 'vezetoi': return vezetoiAdat_(en);
     case 'beallitasok': return beallitasok_(en);
     case 'beallitasMent': return zarral_(function () { return beallitasMent_(en, k); });
@@ -548,7 +548,7 @@ function meresLathat_(en, cs) { return latMindent_(en) || (!!cs && felhCsapat_(e
 function meresSzerk_(en, cs) { return en.szerep === 'admin' || (en.szerep === 'vezeto' && !!cs && felhCsapat_(en) === cs); }
 
 /** A felhasználó által látható mérések (admin: mind; más: a saját csapatáé). Első híváskor létrehozza az alap mérést. */
-function meresek_(en) {
+function meresek_(en, friss) {
   let l = sorok_('Mérések');
   if (!l.length) {
     zarral_(function () { if (!sorok_('Mérések').length) hozzaad_('Mérések', { id: ujId_(), csapat: MERES_ALAP_CSAPAT, adat: JSON.stringify(MERES_ALAP), modositva: most_(), szerzo: 'rendszer' }); });
@@ -556,7 +556,7 @@ function meresek_(en) {
   }
   const lathato = l.filter(function (m) { return meresLathat_(en, m.csapat); });
   let osz = null;
-  if (lathato.length) { try { osz = gyorsTar_('osz_v1', osszesitoAdat_, false).lista; } catch (e) { osz = null; } }
+  if (lathato.length) { try { osz = gyorsTar_('osz_v1', osszesitoAdat_, !!friss).lista; } catch (e) { osz = null; } }
   return {
     meresek: lathato.map(function (m) {
       let adat = null; try { adat = JSON.parse(m.adat); } catch (e) {}
