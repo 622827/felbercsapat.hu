@@ -139,6 +139,15 @@ var API = "";
   .pr-kpis { grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); margin-bottom: 16px; }
   table.ht .ht-pr { color: var(--accent-text); font-weight: 700; }
   /* heti igényfelmérés-táblázat (a CÉLOK táblázat mintájára) */
+  .vz-modal.be-modal { width: min(1000px, 100%); }
+  .be-in { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; color: var(--ink); font: inherit; padding: 6px 8px; min-width: 0; width: 100%; box-sizing: border-box; }
+  .be-blokk { border: 1px solid var(--line); border-radius: 12px; padding: 10px; margin-bottom: 10px; display: grid; gap: 6px; }
+  .be-fej { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; } .be-fej .be-in { flex: 0 1 auto; }
+  .be-tabla { display: grid; gap: 4px; overflow-x: auto; }
+  .be-sor { display: grid; grid-template-columns: minmax(160px, 2fr) 90px 80px 60px minmax(150px, 1.5fr) 80px 32px; gap: 6px; align-items: center; min-width: 680px; }
+  .be-sor > span { text-align: center; } .be-cim { font-size: .72rem; color: var(--muted); font-weight: 700; } .be-cim span:first-child { text-align: left; }
+  .be-sor2 { grid-template-columns: minmax(160px, 2fr) 120px 32px; min-width: 0; }
+  .be-sor3 { grid-template-columns: 60px minmax(120px, 1.5fr) minmax(120px, 2fr) 32px; min-width: 0; }
   .vz-tabla { display: flex; gap: 14px; overflow-x: auto; align-items: flex-start; padding: 4px 2px 16px; -webkit-overflow-scrolling: touch; }
   .vz-lista { flex: 0 0 280px; background: var(--card); border-radius: 16px; padding: 10px; display: flex; flex-direction: column; gap: 8px; max-height: calc(100vh - 240px); }
   .vz-lista header { display: flex; align-items: center; gap: 6px; }
@@ -485,7 +494,7 @@ var GOOGLE_CLIENT_ID = "999225694231-2mss6tomkc726fute26bc5krj9l94qb4.apps.googl
   try { tok = localStorage.getItem(K) || ""; } catch (e) {}
   function ls(k, v) { try { if (v) localStorage.setItem(k, v); else localStorage.removeItem(k); } catch (e) {} }
   function lg(k) { try { return localStorage.getItem(k) || ""; } catch (e) { return ""; } }
-  var KULCSOK = ["fbr_token", "fbr_nev", "fbr_szb", "szb_token", "fbr_pl_v1", "fbr_g", "fbr_mr_v1", "fbr_bd_v1", "fbr_vz_v1"];
+  var KULCSOK = ["fbr_token", "fbr_nev", "fbr_szb", "szb_token", "fbr_pl_v1", "fbr_g", "fbr_mr_v1", "fbr_bd_v1", "fbr_vz_v1", "fbr_be_v1"];
   window.FBR = {
     token: function () { return tok; },
     google: G,
@@ -827,6 +836,7 @@ var GOOGLE_CLIENT_ID = "999225694231-2mss6tomkc726fute26bc5krj9l94qb4.apps.googl
       szemely[k] = (szemely[k] || 0) + es; csapat[cs] = (csapat[cs] || 0) + es; ossz += es;
     });
     var h = JSON.parse(JSON.stringify(rh));
+    beRekord(h);
     h.osszes.rekord.eddig = ossz;
     h.csapatok.forEach(function (c) {
       if (c.osszes.rekord) c.osszes.rekord.eddig = csapat[String(c.nev).trim()] || 0;
@@ -851,6 +861,7 @@ var GOOGLE_CLIENT_ID = "999225694231-2mss6tomkc726fute26bc5krj9l94qb4.apps.googl
     var vanMeres = !!(MR.lista && MR.lista.length);
     if (!BD.kert && !BD.betolt) { BD.kert = true; bdLetolt(); }
     if (!VZ.kert && !VZ.betolt) { VZ.kert = true; vzLetolt(); }
+    if (!BE.kert && !BE.betolt) { BE.kert = true; beLetolt(); }
     var vanVz = !!VZ.jog;
     var vanBd = !!BD.jog;
     var nezet = S.nezet === "pipeline" || S.nezet === "csapatfa" || (S.nezet === "rekord" && rh) || (S.nezet === "meres" && vanMeres) || (S.nezet === "bedolgozas" && vanBd) || (S.nezet === "vezetoi" && vanVz) ? S.nezet : (rh ? "rekord" : "pipeline");
@@ -897,8 +908,9 @@ var GOOGLE_CLIENT_ID = "999225694231-2mss6tomkc726fute26bc5krj9l94qb4.apps.googl
       requestAnimationFrame(function () { requestAnimationFrame(function () { app.querySelectorAll(".fill").forEach(function (f) { f.style.width = f.dataset.w + "%"; }); }); });
       return;
     } else if (nezet === "csapatfa") {
-      app.innerHTML = csapatfa(d);
+      app.innerHTML = csapatfa(d) + beGombHtml() + (BE.szerk ? beSzerkeszto() : "");
       document.getElementById("frissit").onclick = function () { betolt(S.lap); };
+      beEsemenyek();
       return;
     } else if (nezet === "pipeline") {
       var pn = pipelineNezet();
@@ -914,8 +926,8 @@ var GOOGLE_CLIENT_ID = "999225694231-2mss6tomkc726fute26bc5krj9l94qb4.apps.googl
         document.getElementById("frissit").onclick = function () { betolt(S.lap); plLetolt(false, true); };
         return;
       }
-      html = statusz(rido, false) + '<p class="k-sub" style="margin:-4px 0 12px">Az elért ES az Ügyfeleim-ben rögzített leadott egységekből számol (tanácsadás / szerviz dátuma szerint, specialista nélkül).</p>' + rekordKartya(rh, d.jutalmak);
-      if (d.jutalmak && d.jutalmak.szintek) html += jutalmakSzekcio(rh, d.jutalmak);
+      html = statusz(rido, false) + '<p class="k-sub" style="margin:-4px 0 12px">Az elért ES az Ügyfeleim-ben rögzített leadott egységekből számol (tanácsadás / szerviz dátuma szerint, specialista nélkül).</p>' + rekordKartya(rh, beJut(d));
+      if (beJut(d) && beJut(d).szintek) html += jutalmakSzekcio(rh, beJut(d));
       html += '<h2>Csapatok az év végi rekordban</h2><div class="grid teams">' + rh.csapatok.map(function (c) { return rekordCsapatKartya(c, rido); }).join("") + "</div>";
       html += '<div class="grid lower">' + rekordToplista(rh) + "</div>";
     } else if (nezet === "negyedev") {
@@ -936,8 +948,10 @@ var GOOGLE_CLIENT_ID = "999225694231-2mss6tomkc726fute26bc5krj9l94qb4.apps.googl
       html += '<div class="grid lower">' + toplista(h, "egyseg", "Egység toplista – " + esc(h.nev), "ES") + toplista(h, "ugyfel", "Ügyfélidőpont toplista – " + esc(h.nev), "db") + "</div>";
     }
 
+    if (nezet === "rekord") html += beGombHtml() + (BE.szerk ? beSzerkeszto() : "");
     app.innerHTML = html;
     document.getElementById("frissit").onclick = function () { betolt(S.lap); if (nezet === "rekord") plLetolt(false, true); };
+    if (nezet === "rekord") beEsemenyek();
     requestAnimationFrame(function () { requestAnimationFrame(function () {
       app.querySelectorAll(".fill").forEach(function (f) { f.style.width = f.dataset.w + "%"; });
     }); });
@@ -1647,6 +1661,158 @@ var GOOGLE_CLIENT_ID = "999225694231-2mss6tomkc726fute26bc5krj9l94qb4.apps.googl
     document.getElementById("vzMTorol").onclick = function () { if (!confirm("Biztosan törlöd a(z) „" + c.cim + "” kártyát?")) return; VZ.nyitott = null; vzKuld({ tipus: "kartyaTorol", id: c.id }); };
   }
 
+  /* ---------- Csapatok és célok (a CÉLOK táblázat helyett az oldalon szerkesztve; csak admin írhatja) ---------- */
+  var BE = { adat: null, admin: false, kert: false, betolt: false, ver: 0, szerk: false, p: null, ful: "csapat", ment: false, hiba: "" };
+  (function () { try { var t = JSON.parse(localStorage.getItem("fbr_be_v1") || "null"); if (t) { BE.adat = t.adat || null; BE.admin = !!t.admin; BE.ver = 1; } } catch (e) {} })();
+  function beLetolt(ujra) {
+    if (BE.betolt || !SZB_API || !szbToken()) return;
+    BE.betolt = true;
+    fetch(SZB_API, { method: "POST", body: JSON.stringify({ muvelet: "beallitasok", token: szbToken() }) }).then(function (r) { return r.json(); }).then(function (d) {
+      BE.betolt = false;
+      if (d && d.kod === "auth" && !ujra && FBR.szbBelep) return FBR.szbBelep().then(function (ok) { if (ok) beLetolt(true); });
+      if (!d || d.hiba) return;
+      var valt = JSON.stringify(d.adat || null) !== JSON.stringify(BE.adat) || !!d.admin !== BE.admin;
+      BE.adat = d.adat || null; BE.admin = !!d.admin;
+      try { localStorage.setItem("fbr_be_v1", JSON.stringify({ adat: BE.adat, admin: BE.admin })); } catch (e) {}
+      if (valt) { BE.ver++; if (S.data && !BE.szerk && !irasFolyik()) rajzol(); }
+    }).catch(function () { BE.betolt = false; });
+  }
+  function beCsapatok() { return BE.adat && Array.isArray(BE.adat.csapatok) && BE.adat.csapatok.length ? BE.adat.csapatok : null; }
+  function beJut(d) { return (BE.adat && BE.adat.jutalmak && BE.adat.jutalmak.szintek) ? BE.adat.jutalmak : d.jutalmak; }
+  /** Az év végi rekord céljai és csapatai a beállításból (a h a rekord-hónap másolata). */
+  function beRekord(h) {
+    var B = BE.adat && BE.adat.rekord; if (!B || !Array.isArray(B.csapatok)) return;
+    var info = {}; (beCsapatok() || []).forEach(function (c) { c.tagok.forEach(function (t) { if (t.nev) info[faNev(t.nev).toLowerCase()] = t; }); });
+    var regi = {}; h.csapatok.forEach(function (c) { regi[String(c.nev).trim()] = c; });
+    h.osszes.rekord = h.osszes.rekord || {}; h.osszes.rekord.cel = B.cel == null || B.cel === "" ? null : +B.cel;
+    h.csapatok = B.csapatok.map(function (c) {
+      var r = regi[String(c.nev).trim()], o = r ? JSON.parse(JSON.stringify(r)) : { nev: c.nev, osszes: {}, tagok: [] };
+      o.nev = c.nev; o.osszes = o.osszes || {}; o.osszes.rekord = { cel: c.cel == null || c.cel === "" ? null : +c.cel };
+      var rt = {}; (r ? r.tagok : []).forEach(function (t) { if (t.nev) rt[faNev(t.nev).toLowerCase()] = t; });
+      o.tagok = (c.tagok || []).filter(function (t) { return t.nev; }).map(function (t) {
+        var k = faNev(t.nev).toLowerCase(), x = rt[k] ? JSON.parse(JSON.stringify(rt[k])) : { nev: t.nev }, i = info[k];
+        x.nev = t.nev; if (i && !rt[k]) { x.poz = i.poz || ""; x.szint = i.szint || ""; x.vezeto = !!i.vezeto; }   // a rekordban eddig is szereplők a megszokott adataikkal maradnak
+        x.rekord = { cel: t.cel == null || t.cel === "" ? null : +t.cel }; return x;
+      });
+      return o;
+    });
+  }
+  /** Kiinduló beállítás az oldal mostani állapotából (az utolsó rögzített CÉLOK-adatokból), hogy semmi ne változzon. */
+  function beAlap(d) {
+    var h = d.honapok[alapHonap(d.honapok)], cs = [];
+    h.csapatok.forEach(function (c) {
+      var tagok = c.tagok.filter(function (t) { return t.nev; }).map(function (t) { var n = faNev(FA_NEVCSERE[faNev(t.nev)] || t.nev); return { nev: n, poz: t.poz || "", szint: t.szint || "", vezeto: !!t.vezeto, felettes: FA_SZULO[n] || "", csakFa: false }; });
+      cs.push({ nev: String(c.nev).trim(), tagok: tagok });
+    });
+    FA_EXTRA.forEach(function (x) {
+      var n = faNev(x.nev); if (cs.some(function (c) { return c.tagok.some(function (t) { return faNev(t.nev) === n; }); })) return;
+      var c = cs.filter(function (y) { return y.nev === x.csapat; })[0] || cs[0];
+      c.tagok.push({ nev: n, poz: x.poz || "", szint: "", vezeto: false, felettes: FA_SZULO[n] || "", csakFa: true });
+    });
+    var rh = rekordHonap(d), rek = null;
+    if (rh) rek = { cel: rh.osszes.rekord.cel, csapatok: rh.csapatok.map(function (c) {
+      return { nev: String(c.nev).trim(), cel: c.osszes.rekord ? c.osszes.rekord.cel : null, tagok: c.tagok.filter(function (t) { return t.nev && t.rekord && t.rekord.cel; }).map(function (t) { return { nev: t.nev, cel: t.rekord.cel }; }) };
+    }) };
+    return { verzio: 1, csapatok: cs, rekord: rek, jutalmak: d.jutalmak ? JSON.parse(JSON.stringify(d.jutalmak)) : { szintek: [] } };
+  }
+  function beGombHtml() { return BE.admin ? '<p style="margin-top:22px"><button type="button" class="kilep" id="beGomb">⚙️ Csapatok és célok szerkesztése</button></p>' : ""; }
+  function beSzerkeszto() {
+    var p = BE.p, f = BE.ful;
+    function inp(path, v, ph, w, szam) { return '<input class="be-in"' + (w ? ' style="width:' + w + '"' : "") + ' data-be="' + path + '"' + (szam ? ' data-be-szam="1" inputmode="decimal"' : "") + ' value="' + esc(v == null ? "" : v) + '" placeholder="' + esc(ph || "") + '">'; }
+    function chk(path, v, cim) { return '<label class="be-chk"><input type="checkbox" data-be="' + path + '"' + (v ? " checked" : "") + "> " + cim + "</label>"; }
+    var nevek = []; p.csapatok.forEach(function (c) { c.tagok.forEach(function (t) { if (t.nev) nevek.push(t.nev); }); });
+    var h = '<div class="vz-hatter" id="beHatter"><div class="vz-modal be-modal" role="dialog" aria-label="Csapatok és célok">' +
+      '<button type="button" class="vz-bezar" id="beBezar" aria-label="Bezárás">✕</button><h2 style="margin:0 0 4px">⚙️ Csapatok és célok</h2>' +
+      '<p class="k-sub" style="margin:0">Ez az oldal saját beállítása (a CÉLOK táblázat helyett). Mentés után mindenkinek így látszik.</p>' +
+      '<div class="tabs" role="tablist" style="margin:12px 0">' + [["csapat", "👥 Csapatok"], ["rekord", "🏆 Év végi rekord"], ["jutalom", "🎁 Jutalmak"]].map(function (x) {
+        return '<button type="button" role="tab" data-be-ful="' + x[0] + '" aria-selected="' + (f === x[0]) + '">' + x[1] + "</button>"; }).join("") + "</div>";
+    if (f === "csapat") {
+      h += '<p class="k-sub">Sorrend = a csapatok sorrendje mindenhol. „Felettes”: a csapatfában ki alatt van (üresen: a csapatvezető alatt). „Csak a fában”: a csapatfában látszik, máshol nem számít a csapathoz.</p>';
+      p.csapatok.forEach(function (c, ci) {
+        h += '<div class="be-blokk"><div class="be-fej">' + inp("csapatok." + ci + ".nev", c.nev, "Csapat neve", "220px") +
+          '<button type="button" class="kilep" data-be-fel="' + ci + '" title="Feljebb">↑</button><button type="button" class="kilep" data-be-le="' + ci + '" title="Lejjebb">↓</button><button type="button" class="vz-x" data-be-cstorol="' + ci + '" title="Csapat törlése">✕</button></div>' +
+          '<div class="be-tabla"><div class="be-sor be-cim"><span>Név</span><span>Pozíció</span><span>Szint</span><span>Vezető</span><span>Felettes (csapatfa)</span><span>Csak a fában</span><span></span></div>' +
+          c.tagok.map(function (t, ti) {
+            var pa = "csapatok." + ci + ".tagok." + ti + ".";
+            return '<div class="be-sor">' + inp(pa + "nev", t.nev, "Név") + inp(pa + "poz", t.poz, "pl. TA") + inp(pa + "szint", t.szint, "pl. R2") +
+              '<span><input type="checkbox" data-be="' + pa + 'vezeto"' + (t.vezeto ? " checked" : "") + ' aria-label="Vezető"></span>' +
+              '<select class="be-in" data-be="' + pa + 'felettes"><option value="">(automatikus)</option>' + nevek.filter(function (n) { return n !== t.nev; }).map(function (n) { return '<option' + (n === t.felettes ? " selected" : "") + ">" + esc(n) + "</option>"; }).join("") + "</select>" +
+              '<span><input type="checkbox" data-be="' + pa + 'csakFa"' + (t.csakFa ? " checked" : "") + ' aria-label="Csak a fában"></span>' +
+              '<button type="button" class="vz-x" data-be-tagtorol="' + ci + "." + ti + '" title="Törlés">✕</button></div>';
+          }).join("") + '</div><button type="button" class="vz-uj-gomb" data-be-ujtag="' + ci + '">+ Munkatárs</button></div>';
+      });
+      h += '<button type="button" class="vz-uj-gomb" id="beUjCsapat">+ Új csapat</button>';
+    } else if (f === "rekord") {
+      var r = p.rekord || (p.rekord = { cel: null, csapatok: [] });
+      h += '<div class="be-fej"><b>Felber BL rekordcél</b> ' + inp("rekord.cel", r.cel, "ES", "120px", 1) + " ES</div>";
+      r.csapatok.forEach(function (c, ci) {
+        h += '<div class="be-blokk"><div class="be-fej">' + inp("rekord.csapatok." + ci + ".nev", c.nev, "Csapat neve", "220px") + " cél: " + inp("rekord.csapatok." + ci + ".cel", c.cel, "ES", "110px", 1) + ' ES<button type="button" class="vz-x" data-be-rcstorol="' + ci + '" title="Csapat törlése">✕</button></div>' +
+          (c.tagok || []).map(function (t, ti) { var pa = "rekord.csapatok." + ci + ".tagok." + ti + "."; return '<div class="be-sor be-sor2">' + inp(pa + "nev", t.nev, "Név") + inp(pa + "cel", t.cel, "Cél (ES)", "", 1) + '<button type="button" class="vz-x" data-be-rtagtorol="' + ci + "." + ti + '" title="Törlés">✕</button></div>'; }).join("") +
+          '<button type="button" class="vz-uj-gomb" data-be-rujtag="' + ci + '">+ Munkatárs</button></div>';
+      });
+      h += '<button type="button" class="vz-uj-gomb" id="beRUjCsapat">+ Csapat</button><p class="k-sub">Az elért ES továbbra is az Ügyfeleimből számol; itt csak a célokat adod meg. Akinek nincs célja, nem jelenik meg a rekord-kártyán.</p>';
+    } else {
+      var j = p.jutalmak || (p.jutalmak = { szintek: [] });
+      j.szintek.forEach(function (x, si) {
+        h += '<div class="be-blokk"><div class="be-fej"><b>Szint:</b> ' + inp("jutalmak.szintek." + si + ".es", x.es, "ES", "110px", 1) + ' ES felett<button type="button" class="vz-x" data-be-sztorol="' + si + '" title="Szint törlése">✕</button></div>' +
+          (x.tetelek || []).map(function (t, ti) { var pa = "jutalmak.szintek." + si + ".tetelek." + ti + "."; return '<div class="be-sor be-sor3">' + inp(pa + "ikon", t.ikon, "🎁", "56px") + inp(pa + "mit", t.mit, "Mit") + inp(pa + "ki", t.ki, "Kinek / feltétel") + '<button type="button" class="vz-x" data-be-tettorol="' + si + "." + ti + '" title="Törlés">✕</button></div>'; }).join("") +
+          '<button type="button" class="vz-uj-gomb" data-be-ujtet="' + si + '">+ Jutalom</button></div>';
+      });
+      h += '<button type="button" class="vz-uj-gomb" id="beUjSzint">+ Új szint</button>';
+    }
+    h += '<div class="pl-cel-gombok"><span class="pl-hiba" id="beHiba">' + esc(BE.hiba || "") + '</span><button type="button" class="kilep" id="beMegse">Mégse</button><button type="button" class="btn" id="beMent"' + (BE.ment ? " disabled>Mentés…" : ">Mentés") + "</button></div></div></div>";
+    return h;
+  }
+  function beBeallit(obj, path, v) { var k = path.split("."), o = obj; for (var i = 0; i < k.length - 1; i++) o = o[/^\d+$/.test(k[i]) ? +k[i] : k[i]]; o[k[k.length - 1]] = v; }
+  function beUjra() { var m = document.querySelector(".be-modal"), sy = m ? m.scrollTop : 0; rajzol(); var m2 = document.querySelector(".be-modal"); if (m2) m2.scrollTop = sy; }
+  function beEsemenyek() {
+    var g = document.getElementById("beGomb"); if (g) g.onclick = function () { BE.p = JSON.parse(JSON.stringify(BE.adat || beAlap(S.data))); BE.szerk = true; BE.hiba = ""; BE.ful = "csapat"; rajzol(); };
+    var hat = document.getElementById("beHatter"); if (!hat) return;
+    var p = BE.p;
+    function bezar() { BE.szerk = false; BE.p = null; rajzol(); }
+    document.getElementById("beBezar").onclick = bezar; document.getElementById("beMegse").onclick = bezar;
+    hat.querySelectorAll("[data-be-ful]").forEach(function (b) { b.onclick = function () { BE.ful = b.dataset.beFul; beUjra(); }; });
+    hat.querySelectorAll("[data-be]").forEach(function (el) {
+      var esem = el.type === "checkbox" || el.tagName === "SELECT" ? "onchange" : "oninput";
+      el[esem] = function () {
+        var v = el.type === "checkbox" ? el.checked : el.value;
+        if (el.dataset.beSzam) { v = String(v).replace(/\s/g, "").replace(",", "."); v = v === "" ? null : (isFinite(+v) ? +v : v); }
+        beBeallit(p, el.dataset.be, v);
+      };
+    });
+    function ket(s0) { return s0.split(".").map(Number); }
+    function kattint(sel, f) { hat.querySelectorAll(sel).forEach(function (b) { b.onclick = function () { f(b); beUjra(); }; }); }
+    kattint("[data-be-fel]", function (b) { var i = +b.dataset.beFel; if (i > 0) p.csapatok.splice(i - 1, 0, p.csapatok.splice(i, 1)[0]); });
+    kattint("[data-be-le]", function (b) { var i = +b.dataset.beLe; if (i < p.csapatok.length - 1) p.csapatok.splice(i + 1, 0, p.csapatok.splice(i, 1)[0]); });
+    kattint("[data-be-cstorol]", function (b) { var c = p.csapatok[+b.dataset.beCstorol]; if (confirm("Törlöd a(z) „" + c.nev + "” csapatot a tagjaival együtt?")) p.csapatok.splice(+b.dataset.beCstorol, 1); });
+    kattint("[data-be-tagtorol]", function (b) { var k = ket(b.dataset.beTagtorol); p.csapatok[k[0]].tagok.splice(k[1], 1); });
+    kattint("[data-be-ujtag]", function (b) { p.csapatok[+b.dataset.beUjtag].tagok.push({ nev: "", poz: "", szint: "", vezeto: false, felettes: "", csakFa: false }); });
+    kattint("#beUjCsapat", function () { p.csapatok.push({ nev: "Új csapat", tagok: [] }); });
+    kattint("[data-be-rcstorol]", function (b) { p.rekord.csapatok.splice(+b.dataset.beRcstorol, 1); });
+    kattint("[data-be-rtagtorol]", function (b) { var k = ket(b.dataset.beRtagtorol); p.rekord.csapatok[k[0]].tagok.splice(k[1], 1); });
+    kattint("[data-be-rujtag]", function (b) { var c = p.rekord.csapatok[+b.dataset.beRujtag]; (c.tagok = c.tagok || []).push({ nev: "", cel: null }); });
+    kattint("#beRUjCsapat", function () { p.rekord.csapatok.push({ nev: "", cel: null, tagok: [] }); });
+    kattint("[data-be-sztorol]", function (b) { p.jutalmak.szintek.splice(+b.dataset.beSztorol, 1); });
+    kattint("[data-be-tettorol]", function (b) { var k = ket(b.dataset.beTettorol); p.jutalmak.szintek[k[0]].tetelek.splice(k[1], 1); });
+    kattint("[data-be-ujtet]", function (b) { var x = p.jutalmak.szintek[+b.dataset.beUjtet]; (x.tetelek = x.tetelek || []).push({ ikon: "🎁", mit: "", ki: "" }); });
+    kattint("#beUjSzint", function () { p.jutalmak.szintek.push({ es: null, tetelek: [] }); });
+    document.getElementById("beMent").onclick = function () {
+      var rossz = null;
+      p.csapatok.forEach(function (c) { if (!String(c.nev || "").trim()) rossz = "Minden csapatnak adj nevet."; c.tagok = c.tagok.filter(function (t) { return String(t.nev || "").trim(); }); c.tagok.forEach(function (t) { t.nev = faNev(t.nev); }); c.nev = String(c.nev).trim(); });
+      if (p.rekord) p.rekord.csapatok.forEach(function (c) { c.tagok = (c.tagok || []).filter(function (t) { return String(t.nev || "").trim(); }); if (c.cel != null && typeof c.cel !== "number") rossz = "A célok legyenek számok."; c.tagok.forEach(function (t) { if (t.cel != null && typeof t.cel !== "number") rossz = "A célok legyenek számok."; }); });
+      if (p.jutalmak) { p.jutalmak.szintek.forEach(function (x) { if (typeof x.es !== "number") rossz = "Minden jutalomszinthez adj meg ES-t (szám)."; }); p.jutalmak.szintek.sort(function (a, b) { return a.es - b.es; }); }
+      if (rossz) { BE.hiba = rossz; beUjra(); return; }
+      BE.ment = true; BE.hiba = ""; beUjra();
+      fetch(SZB_API, { method: "POST", body: JSON.stringify({ muvelet: "beallitasMent", token: szbToken(), adat: p }) }).then(function (r) { return r.json(); }).then(function (d) {
+        BE.ment = false;
+        if (!d || d.hiba) { BE.hiba = (d && d.hiba) || "Nem sikerült menteni."; beUjra(); return; }
+        BE.adat = d.adat; BE.ver++; BE.szerk = false; BE.p = null;
+        try { localStorage.setItem("fbr_be_v1", JSON.stringify({ adat: BE.adat, admin: BE.admin })); } catch (e) {}
+        rajzol();
+      }).catch(function () { BE.ment = false; BE.hiba = "Nem sikerült menteni (hálózati hiba)."; beUjra(); });
+    };
+  }
+
   /* ---------- pipeline eredményjelző (Elemzés összegző) ---------- */
   var PL = { al: (function () { try { return localStorage.getItem("fbr_plal") || "elemzes"; } catch (e) { return "elemzes"; } })(), adat: null, betolt: false, hiba: "", idoszak: "aktualis", tol: undefined, ig: undefined };
   function elsoKedd(y, m) { var x = new Date(y, m, 1); x.setDate(1 + ((2 - x.getDay() + 7) % 7)); return x; }
@@ -1867,11 +2033,11 @@ var GOOGLE_CLIENT_ID = "999225694231-2mss6tomkc726fute26bc5krj9l94qb4.apps.googl
    */
   function csapatNev(m) {
     if (!csapatNev.terkep && S.data) {
-      var t = {}, h = S.data.honapok[alapHonap(S.data.honapok)], sor = [], vez = {};
-      (h ? h.csapatok : []).forEach(function (c) { sor.push(c.nev); c.tagok.forEach(function (x) { if (x.nev) { t[faNev(x.nev).toLowerCase()] = c.nev; if (x.vezeto) vez[faNev(x.nev).toLowerCase()] = 1; } }); });
-      csapatNev.terkep = t; csapatNev.adat = S.data; csapatNev.sorrend = sor; csapatNev.vezetok = vez;
+      var t = {}, h = S.data.honapok[alapHonap(S.data.honapok)], sor = [], vez = {}, bc = beCsapatok();
+      (bc || (h ? h.csapatok : [])).forEach(function (c) { sor.push(c.nev); c.tagok.forEach(function (x) { if (x.nev && !x.csakFa) { t[faNev(x.nev).toLowerCase()] = c.nev; if (x.vezeto) vez[faNev(x.nev).toLowerCase()] = 1; } }); });
+      csapatNev.terkep = t; csapatNev.adat = S.data; csapatNev.be = BE.ver; csapatNev.sorrend = sor; csapatNev.vezetok = vez;
     }
-    if (csapatNev.adat !== S.data) { csapatNev.terkep = null; return csapatNev(m); }
+    if (csapatNev.adat !== S.data || csapatNev.be !== BE.ver) { csapatNev.terkep = null; return csapatNev(m); }
     var cs = (csapatNev.terkep || {})[faNev(m.nev).toLowerCase()];
     if (cs) return cs;
     if (/vezet/i.test(m.csapat || "")) {   // „Csapatvezetők”: a vezetéknevéről elnevezett csapat, ha van ilyen
@@ -2128,8 +2294,20 @@ var GOOGLE_CLIENT_ID = "999225694231-2mss6tomkc726fute26bc5krj9l94qb4.apps.googl
   function faNev(n) { return String(n || "").replace(/\s*-\s*/g, "-").replace(/\s+/g, " ").trim(); }
   function csapatfa(d) {
     var h = d.honapok[S.honap] || d.honapok[alapHonap(d.honapok)];
-    var emberek = {}, sorrend = [], gyoker = null;
-    h.csapatok.forEach(function (c) {
+    var emberek = {}, sorrend = [], gyoker = null, forras = beCsapatok();
+    if (forras) {   // az oldalon szerkesztett csapatbeosztás és felettesek
+      var esMap = {}; h.csapatok.forEach(function (c) { c.tagok.forEach(function (t) { if (t.nev) esMap[faNev(FA_NEVCSERE[faNev(t.nev)] || t.nev).toLowerCase()] = t.egyseg ? t.egyseg.ossz : null; }); });
+      forras.forEach(function (c) {
+        var vez0 = c.tagok.filter(function (t) { return t.vezeto && t.nev && !t.csakFa; })[0];
+        c.tagok.forEach(function (t) {
+          if (!t.nev) return; var n = faNev(t.nev); if (emberek[n]) return;
+          var es0 = esMap[n.toLowerCase()];
+          emberek[n] = { nev: n, poz: t.poz || "", szint: t.szint || "", vezeto: !!t.vezeto, csapat: c.nev, es: es0 == null ? null : es0, vez: vez0 ? faNev(vez0.nev) : "", felettes: t.felettes ? faNev(t.felettes) : "", gyerek: [] };
+          sorrend.push(n);
+          if (t.vezeto && /^BL/i.test(t.poz || "") && !gyoker) gyoker = n;
+        });
+      });
+    } else h.csapatok.forEach(function (c) {
       var vez = c.tagok.filter(function (t) { return t.vezeto && t.nev; })[0];
       c.tagok.forEach(function (t) {
         if (!t.nev) return;
@@ -2140,11 +2318,11 @@ var GOOGLE_CLIENT_ID = "999225694231-2mss6tomkc726fute26bc5krj9l94qb4.apps.googl
         if (t.vezeto && /^BL/i.test(t.poz || "") && !gyoker) gyoker = n;
       });
     });
-    FA_EXTRA.forEach(function (x) { var n = faNev(x.nev); if (emberek[n]) return; emberek[n] = { nev: n, poz: x.poz || "", szint: "", vezeto: false, csapat: x.csapat || "", es: null, vez: "", gyerek: [] }; sorrend.push(n); });
+    if (!forras) FA_EXTRA.forEach(function (x) { var n = faNev(x.nev); if (emberek[n]) return; emberek[n] = { nev: n, poz: x.poz || "", szint: "", vezeto: false, csapat: x.csapat || "", es: null, vez: "", gyerek: [] }; sorrend.push(n); });
     if (!gyoker) gyoker = sorrend.filter(function (n) { return emberek[n].vezeto; })[0] || sorrend[0];
     sorrend.forEach(function (n) {
       if (n === gyoker) return;
-      var e = emberek[n], sz = FA_SZULO[n] ? faNev(FA_SZULO[n]) : (e.vezeto || e.vez === n || !e.vez ? gyoker : e.vez);
+      var e = emberek[n], fel = forras ? e.felettes : FA_SZULO[n], sz = fel ? faNev(fel) : (e.vezeto || e.vez === n || !e.vez ? gyoker : e.vez);
       if (!emberek[sz] || sz === n) sz = gyoker;
       emberek[sz].gyerek.push(n);
     });
@@ -2210,7 +2388,7 @@ var GOOGLE_CLIENT_ID = "999225694231-2mss6tomkc726fute26bc5krj9l94qb4.apps.googl
   plLetolt();   // az elemzés összegző adatai már most, az eredményjelzővel párhuzamosan töltődnek
   // 5 percenként frissít, ha az oldal látható
   // amíg valaki ír (pl. cél-szerkesztő), nem frissítünk, hogy ne vesszen el, amit beírt
-  function irasFolyik() { var a = document.activeElement; return !!PL.celSzerk || !!PL.korrSzerk || !!MR.szerk || (S.nezet === "vezetoi" && (!!VZ.nyitott || !!VZ.ir)) || (S.nezet === "bedolgozas" && !!BD.piszkos) || !!(a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) && a.id !== "plIdo" && a.id !== "plNq"); }
+  function irasFolyik() { var a = document.activeElement; return !!PL.celSzerk || !!PL.korrSzerk || !!MR.szerk || !!BE.szerk || (S.nezet === "vezetoi" && (!!VZ.nyitott || !!VZ.ir)) || (S.nezet === "bedolgozas" && !!BD.piszkos) || !!(a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) && a.id !== "plIdo" && a.id !== "plNq"); }
   setInterval(function () { if (!document.hidden && !irasFolyik()) { betolt(S.lap); if (S.nezet === "pipeline") plLetolt(); meresLetolt(); } }, 5 * 60 * 1000);
   var utolso = Date.now();
   document.addEventListener("visibilitychange", function () { if (!document.hidden && !irasFolyik() && Date.now() - utolso > 2 * 60 * 1000) { utolso = Date.now(); betolt(S.lap); } });

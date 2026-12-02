@@ -43,6 +43,7 @@ const LAPOK = {
   'Célok': ['munkatars_id', 'honap', 'cel', 'vallalas', 'modositva', 'szerzo', 'korrekcio'],
   'Mérések': ['id', 'csapat', 'adat', 'modositva', 'szerzo'],
   'Vezetői tagok': ['email', 'nev', 'letrehozva'],
+  'Beállítások': ['kulcs', 'ertek', 'modositva', 'szerzo'],
   'Vezetői listák': ['id', 'cim', 'sorrend', 'archiv', 'letrehozva'],
   'Vezetői kártyák': ['id', 'lista_id', 'cim', 'leiras', 'cimkek', 'hatarido', 'teendok', 'sorrend', 'archiv', 'letrehozva', 'modositva', 'szerzo'],
   'Vezetői megjegyzések': ['id', 'kartya_id', 'szoveg', 'ido', 'szerzo', 'nev'],
@@ -101,6 +102,8 @@ function kezel_(k) {
     case 'feladatTorol': return zarral_(function () { return feladatTorol_(en, k.id); });
     case 'meresek': return meresek_(en);
     case 'vezetoi': return vezetoiAdat_(en);
+    case 'beallitasok': return beallitasok_(en);
+    case 'beallitasMent': return zarral_(function () { return beallitasMent_(en, k); });
     case 'vezetoiMent': return zarral_(function () { return vezetoiMent_(en, k); });
     case 'bedolgozasok': if (bedolgozoE_(en)) bedolgozasAutoImport_(); return bedolgozasok_(en);
     case 'bedolgozasMent': return zarral_(function () { return bedolgozasMent_(en, k); });
@@ -256,7 +259,7 @@ function enAdat_(f) { return { email: f.email, nev: f.nev, szerep: f.szerep, mun
 function admin_(en) { if (en.szerep !== 'admin') hiba_('Ehhez nincs jogosultságod.'); }
 /** Mindent láthat: az admin és a megtekintő („megfigyelo” szerep – csak olvasás). */
 function latMindent_(en) { return en.szerep === 'admin' || en.szerep === 'megfigyelo'; }
-const MEGTEKINTO_MUVELETEK = ['vezetoi', 'kilepes', 'adatok', 'pipeline', 'pipelineOsszesito', 'urlap', 'eredmeny', 'telefonparty', 'meresek', 'bedolgozasok', 'szinkronAllapot'];
+const MEGTEKINTO_MUVELETEK = ['beallitasok', 'vezetoi', 'kilepes', 'adatok', 'pipeline', 'pipelineOsszesito', 'urlap', 'eredmeny', 'telefonparty', 'meresek', 'bedolgozasok', 'szinkronAllapot'];
 
 function lathatoMunkatarsak_(en) {
   const mt = sorok_('Munkatársak').filter(function (m) { return m.aktiv !== 'nem'; });
@@ -613,6 +616,28 @@ function meresMent_(en, k) {
   const adat = { cim: meresSzoveg_(a.cim, 80) || 'Fiókvezetői mérés', negyedevek: negyedevek, merfok: merfok, sorok: sorok };
   frissit_('Mérések', m._sor, { adat: JSON.stringify(adat), modositva: most_(), szerzo: en.email });
   return meresek_(en);
+}
+
+/**
+ * Az eredményjelző saját beállításai (a CÉLOK táblázat helyett): csapatbeosztás, csapatfa, év végi rekord célok, jutalmak.
+ * Mindenki olvashatja, csak admin írhatja. Egy JSON a „Beállítások” lapon, kulcs: eredmenyjelzo.
+ */
+function beallitasok_(en) {
+  const s = sorok_('Beállítások').filter(function (x) { return x.kulcs === 'eredmenyjelzo'; })[0];
+  let adat = null; if (s) { try { adat = JSON.parse(s.ertek); } catch (e) {} }
+  return { adat: adat, modositva: s ? s.modositva : '', admin: en.szerep === 'admin' };
+}
+function beallitasMent_(en, k) {
+  admin_(en);
+  const a = k.adat;
+  if (!a || typeof a !== 'object' || !Array.isArray(a.csapatok)) hiba_('Hibás beállítás.');
+  const json = JSON.stringify(a);
+  if (json.length > 45000) hiba_('Túl nagy a beállítás.');
+  if (/^[=+\-@]/.test(json)) hiba_('Hibás beállítás.');
+  const s = sorok_('Beállítások').filter(function (x) { return x.kulcs === 'eredmenyjelzo'; })[0];
+  if (s) frissit_('Beállítások', s._sor, { ertek: json, modositva: most_(), szerzo: en.email });
+  else hozzaad_('Beállítások', { kulcs: 'eredmenyjelzo', ertek: json, modositva: most_(), szerzo: en.email });
+  return beallitasok_(en);
 }
 
 /** Egyetlen pipa (Aktív státusz / Cél) beállítása a mérésben: csak azt a mezőt írja, így két egyidejű pipálás nem írja felül egymást. */
