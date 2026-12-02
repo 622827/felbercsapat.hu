@@ -148,6 +148,7 @@ var API = "";
   .be-sor > span { text-align: center; } .be-cim { font-size: .72rem; color: var(--muted); font-weight: 700; } .be-cim span:first-child { text-align: left; }
   .be-sor2 { grid-template-columns: minmax(160px, 2fr) 120px 32px; min-width: 0; }
   .be-sor3 { grid-template-columns: 60px minmax(120px, 1.5fr) minmax(120px, 2fr) 32px; min-width: 0; }
+  .pl-nyil { font-size: 1.1rem; padding: 6px 14px; } .pl-nyil:disabled { opacity: .35; cursor: default; }
   .vz-tabla { display: flex; gap: 14px; overflow-x: auto; align-items: flex-start; padding: 4px 2px 16px; -webkit-overflow-scrolling: touch; }
   .vz-lista { flex: 0 0 280px; background: var(--card); border-radius: 16px; padding: 10px; display: flex; flex-direction: column; gap: 8px; max-height: calc(100vh - 240px); }
   .vz-lista header { display: flex; align-items: center; gap: 6px; }
@@ -1949,12 +1950,16 @@ var GOOGLE_CLIENT_ID = "999225694231-2mss6tomkc726fute26bc5krj9l94qb4.apps.googl
     var maxES = Math.max.apply(null, emberek.map(function (e) { return e.o.megkotott; }).concat([1]));
     var maxCsES = Math.max.apply(null, csSor.map(function (c) { return c.o.megkotott; }).concat([1]));
 
-    var vezerlo = NQ ? '<select class="q" id="plNq" aria-label="Negyedév">' + qLista.map(function (q) {
+    // ← előző / következő → (hónap vagy negyedév)
+    var lista0 = NQ ? qLista : tkLista, akt0 = NQ ? PL.nq : valTk, i0 = akt0 == null ? -1 : lista0.indexOf(akt0);
+    var elozo = i0 > -1 && i0 < lista0.length - 1 ? lista0[i0 + 1] : null, kov = i0 > 0 ? lista0[i0 - 1] : null;
+    function nyil(irany, cel0, cim) { return '<button type="button" class="kilep pl-nyil" data-plnyil="' + (cel0 == null ? "" : cel0) + '"' + (cel0 == null ? " disabled" : "") + ' title="' + cim + '" aria-label="' + cim + '">' + irany + "</button>"; }
+    var vezerlo = nyil("←", elozo, NQ ? "Előző negyedév" : "Előző hónap") + (NQ ? '<select class="q" id="plNq" aria-label="Negyedév">' + qLista.map(function (q) {
         return '<option value="' + q + '"' + (q === PL.nq ? " selected" : "") + ">" + esc(qNev(q) + (q === aktQ ? " – aktuális" : "")) + "</option>"; }).join("") + "</select>"
       : '<select class="q" id="plIdo" aria-label="Termelési hónap">' + tkLista.map(function (k) {
         var a = termHoAdat(k); return '<option value="t' + k + '"' + (PL.idoszak === "t" + k ? " selected" : "") + ">" + esc(a.nev + (k === aktTk ? " – aktuális" : "")) + "</option>";
       }).join("") + '<option value="egyedi"' + (egyedi ? " selected" : "") + ">Egyedi időszak (tól–ig)…</option></select>" +
-      (egyedi ? '<label class="pl-dat">tól <input type="date" id="plTol" value="' + esc(PL.tol || "") + '"></label><label class="pl-dat">ig <input type="date" id="plIg" value="' + esc(PL.ig || "") + '"></label>' : "");
+      (egyedi ? '<label class="pl-dat">tól <input type="date" id="plTol" value="' + esc(PL.tol || "") + '"></label><label class="pl-dat">ig <input type="date" id="plIg" value="' + esc(PL.ig || "") + '"></label>' : "")) + nyil("→", kov, NQ ? "Következő negyedév" : "Következő hónap");
 
     var html = '<div class="status"><span id="allapot">Adatok (Elemzés összegző): ' + new Date(PL.adat.ido).toLocaleString("hu-HU", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }) + (PL.betolt ? "" : "") + (PL.frissHiba ? " · " + esc(PL.frissHiba) : "") + "</span>" +
       '<button id="frissit" type="button"' + (PL.betolt ? " disabled>⏳ Éppen frissít" : ">↻ Frissítés") + "</button>" +
@@ -2269,6 +2274,7 @@ var GOOGLE_CLIENT_ID = "999225694231-2mss6tomkc726fute26bc5krj9l94qb4.apps.googl
       }).catch(function (e) { cs.disabled = false; cs.textContent = "Mentés"; document.getElementById("plCelHiba").textContent = e.message; });
     };
     var u = document.getElementById("plUjra"); if (u) u.onclick = function () { PL.hiba = ""; rajzol(); };
+    document.querySelectorAll("[data-plnyil]").forEach(function (b) { b.onclick = function () { if (b.dataset.plnyil === "") return; if (PL.al === "negyedev") PL.nq = +b.dataset.plnyil; else PL.idoszak = "t" + b.dataset.plnyil; PL.korrSzerk = false; PL.celSzerk = false; rajzol(); }; });
     var sel = document.getElementById("plIdo"); if (sel) sel.onchange = function () { PL.idoszak = sel.value; rajzol(); };
     var nqs = document.getElementById("plNq"); if (nqs) nqs.onchange = function () { PL.nq = +nqs.value; rajzol(); };
     ["plTol", "plIg"].forEach(function (id) { var el = document.getElementById(id); if (el) el.onchange = function () { PL[id === "plTol" ? "tol" : "ig"] = el.value; rajzol(); }; });
