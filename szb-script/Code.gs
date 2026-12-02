@@ -42,6 +42,8 @@ const LAPOK = {
   'Interjúk': ['id', 'prezi_id', 'munkatars_id', 'datum', 'ido', 'allapot', 'jegyzet', 'rogzitve', 'szerzo'],
   'Áthúzások': ['munkatars_id', 'kulcs', 'ugyfel', 'ido', 'szerzo'],
   'Prezik': ['id', 'munkatars_id', 'datum', 'jelolt', 'telefon', 'forras', 'eredmeny', 'jegyzet', 'letrehozva', 'szerzo', 'modositva', 'jelolesek'],
+  'Brigádok': ['id', 'nev', 'tagok', 'megjegyzes', 'aktiv', 'letrehozva', 'szerzo', 'modositva'],
+  'Vizsgák': ['id', 'munkatars_id', 'brigad_id', 'datum', 'cim', 'pontok', 'osszegzes', 'rogzitve', 'szerzo', 'modositva'],
   'Célok': ['munkatars_id', 'honap', 'cel', 'vallalas', 'modositva', 'szerzo', 'korrekcio'],
   'Mérések': ['id', 'csapat', 'adat', 'modositva', 'szerzo'],
   'Vezetői tagok': ['email', 'nev', 'letrehozva'],
@@ -93,6 +95,11 @@ function kezel_(k) {
     case 'alkalomTorol': return zarral_(function () { return alkalomTorol_(en, k); });
     case 'athuzas': return zarral_(function () { return athuzas_(en, k); });
     case 'preziMent': return zarral_(function () { return preziMent_(en, k); });
+    case 'vizsgak': return vizsgak_(en);
+    case 'brigadMent': return zarral_(function () { return brigadMent_(en, k); });
+    case 'brigadTorol': return zarral_(function () { return brigadTorol_(en, k.id); });
+    case 'vizsgaMent': return zarral_(function () { return vizsgaMent_(en, k); });
+    case 'vizsgaTorol': return zarral_(function () { return vizsgaTorol_(en, k.id); });
     case 'vezetojelolti': admin_(en); return vjAdat_(k.munkatars_id);
     case 'vezetojeloltiAllit': admin_(en); return zarral_(function () { return vjAllit_(en, k); });
     case 'vezetojeloltiUj': admin_(en); return zarral_(function () { return vjUj_(k.munkatars_id, k.szint); });
@@ -264,7 +271,7 @@ function enAdat_(f) { return { email: f.email, nev: f.nev, szerep: f.szerep, mun
 function admin_(en) { if (en.szerep !== 'admin') hiba_('Ehhez nincs jogosultságod.'); }
 /** Mindent láthat: az admin és a megtekintő („megfigyelo” szerep – csak olvasás). */
 function latMindent_(en) { return en.szerep === 'admin' || en.szerep === 'megfigyelo'; }
-const MEGTEKINTO_MUVELETEK = ['beallitasok', 'vezetoi', 'kilepes', 'adatok', 'pipeline', 'pipelineOsszesito', 'urlap', 'eredmeny', 'telefonparty', 'meresek', 'bedolgozasok', 'szinkronAllapot'];
+const MEGTEKINTO_MUVELETEK = ['beallitasok', 'vezetoi', 'kilepes', 'adatok', 'pipeline', 'pipelineOsszesito', 'urlap', 'eredmeny', 'telefonparty', 'meresek', 'bedolgozasok', 'szinkronAllapot', 'vizsgak'];
 
 function lathatoMunkatarsak_(en) {
   const mt = sorok_('Munkatársak').filter(function (m) { return m.aktiv !== 'nem'; });
@@ -2141,4 +2148,126 @@ function vjUj_(mtId, szint) {
     });
   });
   return vjAdat_(mtId);
+}
+
+
+/* ================= Brigádok és vizsgáztatás (admin + vezetők) =================
+ * Brigádok: vezetőjelölti csoportok (tagok: munkatárs-azonosítók vesszővel).
+ * Vizsgák: személyenként egy sor; a „pontok” JSON: [{ t: téma, p: 1–5 vagy '', m: megjegyzés }].
+ * Az admin mindent lát és szerkeszt; a vezető a saját csapata tagjait (lathatoIdk_); a megtekintő csak olvas.
+ */
+function vizsgaJog_(en) { if (['admin', 'vezeto', 'megfigyelo'].indexOf(en.szerep) < 0) hiba_('Ehhez nincs jogosultságod.'); }
+function tagLista_(s) { return String(s || '').split(',').map(function (x) { return x.trim(); }).filter(Boolean); }
+
+function vizsgak_(en) {
+  vizsgaJog_(en);
+  const ids = lathatoIdk_(en), mind = latMindent_(en);
+  const brigadok = sorok_('Brigádok').filter(function (b) { return b.aktiv !== 'nem'; }).map(function (b) {
+    const t = tagLista_(b.tagok), lat = mind ? t : t.filter(function (id) { return ids[id]; });
+    return { id: b.id, nev: b.nev, tagok: lat, rejtett: t.length - lat.length, megjegyzes: b.megjegyzes, szerzo: b.szerzo, letrehozva: b.letrehozva };
+  }).filter(function (b) { return mind || b.tagok.length; });
+  const vizsgak = sorok_('Vizsgák').filter(function (v) { return mind || ids[v.munkatars_id]; }).map(function (v) {
+    let p = []; try { p = JSON.parse(v.pontok || '[]'); } catch (e) {}
+    return { id: v.id, munkatars_id: v.munkatars_id, brigad_id: v.brigad_id, datum: v.datum, cim: v.cim, pontok: p, osszegzes: v.osszegzes, rogzitve: v.rogzitve, szerzo: v.szerzo };
+  });
+  const nevek = {};
+  sorok_('Felhasználók').forEach(function (f) { nevek[f.email] = f.nev || ''; });
+  const szerzok = {};
+  brigadok.concat(vizsgak).forEach(function (x) { if (x.szerzo) szerzok[x.szerzo] = nevek[x.szerzo] || ''; });
+  return { brigadok: brigadok, vizsgak: vizsgak, temak: vizsgaTemak_(), nevek: szerzok };
+}
+
+/** Témajavaslatok a G.O.B.L.A. sablonblokkjából (10 percig gyorsítótárazva). */
+function vizsgaTemak_() {
+  const c = CacheService.getScriptCache(), k = 'vizsga_temak_v1', m = c.get(k);
+  if (m) return JSON.parse(m);
+  let csoportok = [];
+  try {
+    const ertekek = vjLap_().getDataRange().getValues(), blokkok = vjBlokkok_(ertekek);
+    const sablon = blokkok.filter(function (x) { return !x.nev; })[0] || blokkok[0];
+    if (sablon) csoportok = vjTartalom_(ertekek, sablon).map(function (cs) {
+      const l = []; let al = '';
+      cs.tetelek.forEach(function (t) { if (t.alcim) al = t.tema; else if (!t.szoveg) l.push({ t: t.tema, al: al }); });
+      return { cim: cs.cim, temak: l };
+    });
+  } catch (e) { csoportok = []; }
+  c.put(k, JSON.stringify(csoportok), 600);
+  return csoportok;
+}
+
+function brigadMent_(en, k) {
+  vizsgaJog_(en);
+  if (en.szerep === 'megfigyelo') hiba_('Csak megtekintési jogod van.');
+  const ids = lathatoIdk_(en), mind = latMindent_(en);
+  const nev = String(k.nev || '').trim().slice(0, 100);
+  if (!nev) hiba_('Add meg a brigád nevét.');
+  const kert = (Array.isArray(k.tagok) ? k.tagok : []).map(String).filter(function (x, i, t) { return x && t.indexOf(x) === i; });
+  if (kert.some(function (id) { return !mind && !ids[id]; })) hiba_('Csak a saját csapatod tagjait teheted brigádba.');
+  const ervenyes = {}; sorok_('Munkatársak').forEach(function (m) { ervenyes[m.id] = true; });
+  const regi = k.id ? sorok_('Brigádok').filter(function (b) { return b.id === k.id; })[0] : null;
+  if (k.id && !regi) hiba_('Ez a brigád már nem létezik.');
+  // a vezető által nem látott tagok megmaradnak
+  const megmarad = regi && !mind ? tagLista_(regi.tagok).filter(function (id) { return !ids[id]; }) : [];
+  const tagok = megmarad.concat(kert.filter(function (id) { return ervenyes[id]; }));
+  if (!tagok.length) hiba_('Válassz legalább egy tagot.');
+  const adat = { nev: nev, tagok: tagok.join(','), megjegyzes: String(k.megjegyzes || '').trim().slice(0, 2000) };
+  if (regi) { adat.modositva = most_(); frissit_('Brigádok', regi._sor, adat); return { ok: true, id: regi.id }; }
+  adat.id = ujId_(); adat.aktiv = 'igen'; adat.letrehozva = most_(); adat.szerzo = en.email; adat.modositva = '';
+  hozzaad_('Brigádok', adat);
+  return { ok: true, id: adat.id };
+}
+
+function brigadTorol_(en, id) {
+  vizsgaJog_(en);
+  const b = sorok_('Brigádok').filter(function (x) { return x.id === id; })[0];
+  if (!b) return { ok: true };
+  if (en.szerep !== 'admin' && b.szerzo !== en.email) hiba_('Csak a saját brigádodat törölheted.');
+  torol_('Brigádok', b._sor);   // a vizsgák megmaradnak
+  return { ok: true };
+}
+
+/**
+ * Vizsga mentése egy vagy több résztvevőre. k: { datum, cim, brigad_id, lista: [{ id?, munkatars_id, pontok: [{t,p,m}], osszegzes }] }
+ */
+function vizsgaMent_(en, k) {
+  vizsgaJog_(en);
+  if (en.szerep === 'megfigyelo') hiba_('Csak megtekintési jogod van.');
+  const datum = String(k.datum || '');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(datum)) hiba_('Add meg a vizsga dátumát.');
+  const cim = String(k.cim || '').trim().slice(0, 100);
+  if (!cim) hiba_('Add meg, milyen vizsga volt (pl. 1. modul vizsga).');
+  const lista = Array.isArray(k.lista) ? k.lista : [];
+  if (!lista.length) hiba_('Válassz legalább egy vizsgázót.');
+  const ids = lathatoIdk_(en), mind = latMindent_(en), letezo = sorok_('Vizsgák');
+  const brigad = String(k.brigad_id || '');
+  const mentett = [];
+  lista.forEach(function (x) {
+    const mtId = String(x.munkatars_id || '');
+    if (!mind && !ids[mtId]) hiba_('Ehhez a munkatárshoz nincs hozzáférésed.');
+    const pontok = (Array.isArray(x.pontok) ? x.pontok : []).map(function (p) {
+      const n = Number(p.p);
+      return { t: String(p.t || '').trim().slice(0, 80), p: n >= 1 && n <= 5 ? Math.round(n) : '', m: String(p.m || '').trim().slice(0, 500) };
+    }).filter(function (p) { return p.t; }).slice(0, 30);
+    const adat = { munkatars_id: mtId, brigad_id: brigad, datum: datum, cim: cim, pontok: JSON.stringify(pontok), osszegzes: String(x.osszegzes || '').trim().slice(0, 3000) };
+    const regi = x.id ? letezo.filter(function (v) { return v.id === x.id; })[0] : null;
+    if (x.id && !regi) hiba_('Egy vizsga közben törlődött. Frissíts.');
+    if (regi) {
+      if (!mind && !ids[regi.munkatars_id]) hiba_('Ehhez a munkatárshoz nincs hozzáférésed.');
+      adat.modositva = most_(); frissit_('Vizsgák', regi._sor, adat); mentett.push(regi.id);
+    } else {
+      adat.id = ujId_(); adat.rogzitve = most_(); adat.szerzo = en.email; adat.modositva = '';
+      hozzaad_('Vizsgák', adat); mentett.push(adat.id);
+    }
+  });
+  return { ok: true, idk: mentett };
+}
+
+function vizsgaTorol_(en, id) {
+  vizsgaJog_(en);
+  if (en.szerep === 'megfigyelo') hiba_('Csak megtekintési jogod van.');
+  const v = sorok_('Vizsgák').filter(function (x) { return x.id === id; })[0];
+  if (!v) return { ok: true };
+  if (en.szerep !== 'admin' && (!lathatoIdk_(en)[v.munkatars_id] || v.szerzo !== en.email)) hiba_('Csak a saját rögzítésedet törölheted.');
+  torol_('Vizsgák', v._sor);
+  return { ok: true };
 }
