@@ -318,9 +318,15 @@ function vezetoiMent_(en, k) {
   function kartya(id) { const c = sorok_('Vezetői kártyák').filter(function (x) { return x.id === id && x.archiv !== 'igen'; })[0]; if (!c) hiba_('A kártya nem található – frissítsd az oldalt.'); return c; }
   function lista(id) { const l = sorok_('Vezetői listák').filter(function (x) { return x.id === id && x.archiv !== 'igen'; })[0]; if (!l) hiba_('A lista nem található – frissítsd az oldalt.'); return l; }
   const t = k.tipus;
+  // a böngésző azonnal megmutatja az új elemet a saját azonosítójával; ugyanazzal mentjük (újrapróbálkozáskor nem duplázódik)
+  const ujAz = /^[0-9a-f]{12}$/.test(String(k.uj_id || '')) ? String(k.uj_id) : ujId_();
+  function van(lap) { return !!k.uj_id && sorok_(lap).some(function (x) { return x.id === ujAz; }); }
+  // sorrend: egyszer olvasunk, és csak a ténylegesen változó sorokat írjuk
+  function sorrendIr(lap, ids) { const l = sorok_(lap), m = {}; l.forEach(function (x) { m[x.id] = x; }); (ids || []).forEach(function (id, i) { const x = m[id]; if (x && String(x.sorrend) !== String(i + 1)) frissit_(lap, x._sor, { sorrend: String(i + 1) }); }); }
   if (t === 'listaUj') {
+    if (van('Vezetői listák')) return vezetoiAdat_(en);
     const max = sorok_('Vezetői listák').reduce(function (m, l) { return Math.max(m, Number(l.sorrend) || 0); }, 0);
-    hozzaad_('Vezetői listák', { id: ujId_(), cim: sz(k.cim, 80) || 'Új lista', sorrend: String(max + 1), archiv: 'nem', letrehozva: most_() });
+    hozzaad_('Vezetői listák', { id: ujAz, cim: sz(k.cim, 80) || 'Új lista', sorrend: String(max + 1), archiv: 'nem', letrehozva: most_() });
   } else if (t === 'listaMod') {
     frissit_('Vezetői listák', lista(k.id)._sor, { cim: sz(k.cim, 80) || 'Lista' });
   } else if (t === 'listaTorol') {
@@ -328,11 +334,12 @@ function vezetoiMent_(en, k) {
     frissit_('Vezetői listák', l._sor, { archiv: 'igen' });
     sorok_('Vezetői kártyák').filter(function (c) { return c.lista_id === l.id && c.archiv !== 'igen'; }).forEach(function (c) { frissit_('Vezetői kártyák', c._sor, { archiv: 'igen', modositva: most_() }); });
   } else if (t === 'listakSorrend') {
-    (k.sorrend || []).forEach(function (id, i) { const l = sorok_('Vezetői listák').filter(function (x) { return x.id === id; })[0]; if (l) frissit_('Vezetői listák', l._sor, { sorrend: String(i + 1) }); });
+    sorrendIr('Vezetői listák', k.sorrend);
   } else if (t === 'kartyaUj') {
+    if (van('Vezetői kártyák')) return vezetoiAdat_(en);
     lista(k.lista_id);
     const max = sorok_('Vezetői kártyák').filter(function (c) { return c.lista_id === k.lista_id; }).reduce(function (m, c) { return Math.max(m, Number(c.sorrend) || 0); }, 0);
-    hozzaad_('Vezetői kártyák', { id: ujId_(), lista_id: k.lista_id, cim: sz(k.cim, 200) || 'Új kártya', leiras: '', cimkek: '', hatarido: '', teendok: '[]', sorrend: String(max + 1), archiv: 'nem', letrehozva: most_(), modositva: most_(), szerzo: en.email });
+    hozzaad_('Vezetői kártyák', { id: ujAz, lista_id: k.lista_id, cim: sz(k.cim, 200) || 'Új kártya', leiras: '', cimkek: '', hatarido: '', teendok: '[]', sorrend: String(max + 1), archiv: 'nem', letrehozva: most_(), modositva: most_(), szerzo: en.email });
   } else if (t === 'kartyaMod') {
     const c = kartya(k.id), v = { modositva: most_(), szerzo: en.email };
     if ('cim' in k) v.cim = sz(k.cim, 200) || 'Kártya';
@@ -345,13 +352,14 @@ function vezetoiMent_(en, k) {
     lista(k.lista_id);
     const c = kartya(k.id);
     frissit_('Vezetői kártyák', c._sor, { lista_id: k.lista_id, modositva: most_() });
-    (k.sorrend || []).forEach(function (id, i) { const x = sorok_('Vezetői kártyák').filter(function (y) { return y.id === id; })[0]; if (x) frissit_('Vezetői kártyák', x._sor, { sorrend: String(i + 1) }); });
+    sorrendIr('Vezetői kártyák', k.sorrend);
   } else if (t === 'kartyaTorol') {
     frissit_('Vezetői kártyák', kartya(k.id)._sor, { archiv: 'igen', modositva: most_() });
   } else if (t === 'megjegyzesUj') {
+    if (van('Vezetői megjegyzések')) return vezetoiAdat_(en);
     kartya(k.kartya_id);
     const szoveg = sz(k.szoveg, 5000).trim(); if (!szoveg) hiba_('Üres megjegyzés.');
-    hozzaad_('Vezetői megjegyzések', { id: ujId_(), kartya_id: k.kartya_id, szoveg: szoveg, ido: most_(), szerzo: en.email, nev: en.nev });
+    hozzaad_('Vezetői megjegyzések', { id: ujAz, kartya_id: k.kartya_id, szoveg: szoveg, ido: most_(), szerzo: en.email, nev: en.nev });
   } else if (t === 'megjegyzesTorol') {
     const m = sorok_('Vezetői megjegyzések').filter(function (x) { return x.id === k.id; })[0];
     if (m) torol_('Vezetői megjegyzések', m._sor);
