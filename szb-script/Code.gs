@@ -47,7 +47,7 @@ const LAPOK = {
   'Vezetői tagok': ['email', 'nev', 'letrehozva'],
   'Beállítások': ['kulcs', 'ertek', 'modositva', 'szerzo'],
   'Vezetői listák': ['id', 'cim', 'sorrend', 'archiv', 'letrehozva'],
-  'Vezetői kártyák': ['id', 'lista_id', 'cim', 'leiras', 'cimkek', 'hatarido', 'teendok', 'sorrend', 'archiv', 'letrehozva', 'modositva', 'szerzo'],
+  'Vezetői kártyák': ['id', 'lista_id', 'cim', 'leiras', 'cimkek', 'hatarido', 'teendok', 'sorrend', 'archiv', 'letrehozva', 'modositva', 'szerzo', 'elozo'],
   'Vezetői megjegyzések': ['id', 'kartya_id', 'szoveg', 'ido', 'szerzo', 'nev'],
   'Bedolgozások': ['id', 'nev', 'mentor', 'mentor_email', 'csapat', 'adat', 'letrehozva', 'modositva', 'szerzo', 'aktiv'],
   'Értesítések': ['id', 'tipus', 'munkatars_id', 'munkatars_nev', 'ugyfel', 'kulcs', 'cimzettek', 'letrehozva', 'szerzo', 'kesz', 'kesz_ido', 'kesz_szerzo']
@@ -311,7 +311,7 @@ function vezetoiAdat_(en) {
   }
   const kartyak = sorok_('Vezetői kártyák').filter(function (c) { return c.archiv !== 'igen'; }).map(function (c) {
     let teendok = []; try { teendok = JSON.parse(c.teendok || '[]'); } catch (e) {}
-    return { id: c.id, lista_id: c.lista_id, cim: c.cim, leiras: c.leiras, cimkek: c.cimkek ? String(c.cimkek).split(',').filter(String) : [], hatarido: c.hatarido, teendok: teendok, sorrend: Number(c.sorrend) || 0, letrehozva: c.letrehozva, modositva: c.modositva };
+    return { id: c.id, lista_id: c.lista_id, elozo: c.elozo || '', cim: c.cim, leiras: c.leiras, cimkek: c.cimkek ? String(c.cimkek).split(',').filter(String) : [], hatarido: c.hatarido, teendok: teendok, sorrend: Number(c.sorrend) || 0, letrehozva: c.letrehozva, modositva: c.modositva };
   });
   const ids = {}; kartyak.forEach(function (c) { ids[c.id] = 1; });
   const megjegyzesek = sorok_('Vezetői megjegyzések').filter(function (m) { return ids[m.kartya_id]; }).map(function (m) { return { id: m.id, kartya_id: m.kartya_id, szoveg: m.szoveg, ido: m.ido, nev: m.nev || m.szerzo }; });
@@ -356,7 +356,9 @@ function vezetoiMent_(en, k) {
   } else if (t === 'kartyaMozgat') {
     lista(k.lista_id);
     const c = kartya(k.id);
-    frissit_('Vezetői kártyák', c._sor, { lista_id: k.lista_id, modositva: most_() });
+    const vm = { lista_id: k.lista_id, modositva: most_() };
+    if ('elozo' in k) vm.elozo = /^[0-9a-f]{12}$/.test(String(k.elozo || '')) ? String(k.elozo) : '';   // archiváláskor: honnan jött (visszaállításhoz)
+    frissit_('Vezetői kártyák', c._sor, vm);
     sorrendIr('Vezetői kártyák', k.sorrend);
   } else if (t === 'kartyaTorol') {
     frissit_('Vezetői kártyák', kartya(k.id)._sor, { archiv: 'igen', modositva: most_() });
