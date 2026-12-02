@@ -150,6 +150,14 @@ var API = "";
   .be-sor3 { grid-template-columns: 60px minmax(120px, 1.5fr) minmax(120px, 2fr) 32px; min-width: 0; }
   .pl-nyil { font-size: 1.1rem; padding: 6px 14px; } .pl-nyil:disabled { opacity: .35; cursor: default; }
   /* a listák több sorba törnek: mind látszik görgetés nélkül */
+  .vz-kartya { position: relative; padding-left: 40px !important; }
+  .vz-kpipa { position: absolute; left: 10px; top: 10px; width: 22px; height: 22px; border-radius: 50%; border: 2px solid var(--line); background: transparent; color: var(--accent-ink); font-weight: 800; font-size: .8rem; cursor: pointer; padding: 0; line-height: 1; }
+  .vz-kpipa:hover { border-color: var(--accent); }
+  .vz-kpipa.ok { background: var(--accent); border-color: var(--accent); }
+  .vz-arch .vz-k-cim { text-decoration: line-through; color: var(--muted); }
+  .vz-archiv { background: transparent; border: 1px dashed var(--line); }
+  .vz-arch-fej { display: flex; gap: 8px; align-items: center; width: 100%; background: transparent; border: 0; color: var(--ink); font: inherit; cursor: pointer; padding: 6px 8px; text-align: left; }
+  .vz-arch-fej b { flex: 1; }
   .vz-tabla { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 14px; align-items: start; padding: 4px 2px 16px; }
   .vz-lista { min-width: 0; background: var(--card); border-radius: 16px; padding: 10px; display: flex; flex-direction: column; gap: 8px; max-height: calc(100vh - 240px); }
   .vz-lista header { display: flex; align-items: center; gap: 6px; }
@@ -1595,10 +1603,22 @@ var GOOGLE_CLIENT_ID = "999225694231-2mss6tomkc726fute26bc5krj9l94qb4.apps.googl
   function vzKartyak(listaId) { return VZ.d.kartyak.filter(function (c) { return c.lista_id === listaId; }).sort(function (a, b) { return a.sorrend - b.sorrend; }); }
   function vzMegj(id) { return VZ.d.megjegyzesek.filter(function (m) { return m.kartya_id === id; }); }
   function vzDatum(d) { var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(d || ""); return m ? new Date(+m[1], +m[2] - 1, +m[3]) : null; }
+  var VZ_ARCH = "✅ Archivált";
+  function vzArchId() { var l = VZ.d && VZ.d.listak.filter(function (x) { return x.cim === VZ_ARCH; })[0]; return l ? l.id : null; }
+  function vzMozgat(c, lid, elejere, elozo) {
+    var ids = vzKartyak(lid).map(function (x) { return x.id; }).filter(function (x) { return x !== c.id; });
+    if (elejere) ids.unshift(c.id); else ids.push(c.id);
+    c.lista_id = lid; if (elozo !== undefined) c.elozo = elozo;
+    ids.forEach(function (id, i) { var x = VZ.d.kartyak.filter(function (y) { return y.id === id; })[0]; if (x) x.sorrend = i + 1; });
+    var k = { tipus: "kartyaMozgat", id: c.id, lista_id: lid, sorrend: ids }; if (elozo !== undefined) k.elozo = elozo;
+    vzKuld(k);
+  }
   function vzKartyaHtml(c) {
     var kesz = c.teendok.filter(function (t) { return t.k; }).length, mj = vzMegj(c.id).length, hd = vzDatum(c.hatarido), ma = new Date(); ma.setHours(0, 0, 0, 0);
     var hdCls = hd ? (hd < ma ? " lejart" : (hd - ma) / 864e5 <= 2 ? " kozel" : "") : "";
-    return '<div class="vz-kartya" draggable="true" data-k="' + esc(c.id) + '">' +
+    var arch = c.lista_id === vzArchId();
+    return '<div class="vz-kartya' + (arch ? " vz-arch" : "") + '" draggable="true" data-k="' + esc(c.id) + '">' +
+      '<button type="button" class="vz-kpipa' + (arch ? " ok" : "") + '" data-kpipa="' + esc(c.id) + '" title="' + (arch ? "Visszaállítás" : "Kész – archiválás") + '" aria-label="' + (arch ? "Visszaállítás" : "Kész – archiválás") + '">' + (arch ? "✓" : "") + "</button>" +
       (c.cimkek.length ? '<div class="vz-cimkek">' + c.cimkek.map(function (k) { var x = VZ_CIMKEK.filter(function (y) { return y[0] === k; })[0]; return x ? '<span style="background:' + x[2] + '" title="' + esc(x[1]) + '">' + esc(x[1]) + "</span>" : ""; }).join("") + "</div>" : "") +
       '<div class="vz-k-cim">' + esc(c.cim) + "</div>" +
       '<div class="vz-jelek">' + (hd ? '<span class="vz-hd' + hdCls + '">📅 ' + hd.toLocaleDateString("hu-HU", { month: "short", day: "numeric" }) + "</span>" : "") +
@@ -1608,8 +1628,10 @@ var GOOGLE_CLIENT_ID = "999225694231-2mss6tomkc726fute26bc5krj9l94qb4.apps.googl
     if (!VZ.d) return '<div class="grid kpis"><div class="skeleton"></div></div>';
     var h = '<div class="status"><span id="vzAllapot">' + esc(VZ.allapot || "Csak te látod ezt a táblát. Húzd a kártyákat a listák között.") + '</span><button id="frissit" type="button">↻ Frissítés</button></div>' +
       '<h2 class="elso">👔 Vezetői</h2><div class="vz-tabla" id="vzTabla">' +
-      VZ.d.listak.map(function (l) {
+      VZ.d.listak.filter(function (l) { return l.id !== vzArchId(); }).concat(VZ.d.listak.filter(function (l) { return l.id === vzArchId(); })).map(function (l) {
         var kk = vzKartyak(l.id);
+        if (l.id === vzArchId()) return '<section class="vz-lista vz-archiv" data-lista="' + esc(l.id) + '"><header><button type="button" class="vz-arch-fej" id="vzArchNyit"><b>' + esc(l.cim) + '</b><span class="vz-db">' + kk.length + "</span><span>" + (VZ.archNyitva ? "▾" : "▸") + "</span></button></header>" +
+          '<div class="vz-kartyak" data-drop="' + esc(l.id) + '">' + (VZ.archNyitva ? kk.map(vzKartyaHtml).join("") : "") + "</div>" + (VZ.archNyitva || !kk.length ? "" : '<p class="k-sub" style="margin:0 4px">Kattints a megnyitáshoz.</p>') + "</section>";
         return '<section class="vz-lista" data-lista="' + esc(l.id) + '"><header><input class="vz-l-cim" data-lista-cim="' + esc(l.id) + '" value="' + esc(l.cim) + '" aria-label="Lista neve"><span class="vz-db">' + kk.length + '</span><button type="button" class="vz-l-torol" data-lista-torol="' + esc(l.id) + '" title="Lista törlése" aria-label="Lista törlése">✕</button></header>' +
           '<div class="vz-kartyak" data-drop="' + esc(l.id) + '">' + kk.map(vzKartyaHtml).join("") + "</div>" +
           (VZ.ujKartya === l.id ? '<div class="vz-uj"><textarea id="vzUjCim" rows="2" placeholder="Kártya címe…"></textarea><div><button type="button" class="btn" id="vzUjMent">Hozzáadás</button><button type="button" class="kilep" id="vzUjMegse">Mégse</button></div></div>'
@@ -1662,6 +1684,20 @@ var GOOGLE_CLIENT_ID = "999225694231-2mss6tomkc726fute26bc5krj9l94qb4.apps.googl
     };
     // kártya megnyitása és áthúzása
     var huzott = null;
+    var an = document.getElementById("vzArchNyit"); if (an) an.onclick = function () { VZ.archNyitva = !VZ.archNyitva; vzFrissit(); };
+    app.querySelectorAll("[data-kpipa]").forEach(function (b) { b.onclick = function (e) {
+      e.stopPropagation();
+      var c = VZ.d.kartyak.filter(function (x) { return x.id === b.dataset.kpipa; })[0]; if (!c) return;
+      var aid = vzArchId();
+      if (aid && c.lista_id === aid) {   // visszaállítás oda, ahonnan jött
+        var vissza = VZ.d.listak.filter(function (l) { return l.id === c.elozo && l.id !== aid; })[0] || VZ.d.listak.filter(function (l) { return l.id !== aid; })[0];
+        if (!vissza) return; vzMozgat(c, vissza.id, false, "");
+      } else {
+        if (!aid) { aid = vzId(); VZ.d.listak.push({ id: aid, cim: VZ_ARCH, sorrend: VZ.d.listak.reduce(function (m, x) { return Math.max(m, x.sorrend || 0); }, 0) + 1 }); vzKuld({ tipus: "listaUj", cim: VZ_ARCH, uj_id: aid }); }
+        vzMozgat(c, aid, true, c.lista_id);
+      }
+      vzFrissit();
+    }; });
     app.querySelectorAll(".vz-kartya").forEach(function (el) {
       el.onclick = function () { VZ.nyitott = el.dataset.k; vzFrissit(); };
       el.ondragstart = function (e) { huzott = el.dataset.k; el.classList.add("huz"); try { e.dataTransfer.setData("text/plain", huzott); e.dataTransfer.effectAllowed = "move"; } catch (x) {} };
