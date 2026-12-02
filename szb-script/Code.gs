@@ -27,8 +27,6 @@ const GOOGLE_CLIENT_ID = '999225694231-2mss6tomkc726fute26bc5krj9l94qb4.apps.goo
 const CSOPORT_EMAIL = 'felber-csapat@googlegroups.com';
 const ELEMZES_TABLAZAT_ID = '1zHKPw1AfyDcGJ47TjvjzGOTFfaruDY72oJzD5s4iI1U'; // „Elemzés összegző” táblázat
 const CELOK_TABLAZAT_ID = '1O0ujAN7klANbmvpnF_FuFJ-KdDyf6lChshpWTziMZSk'; // „Felber BL - CÉLOK”: ki vezető, ki munkatárs
-const GOBLA_TABLAZAT_ID = '106h_6-CUycgmciMsZxPNZMFEPiHefHAAMsPLZaKElio'; // „G.O.B.L.A.”: vezetőjelölti oktatási lista (csak admin)
-const GOBLA_LAP = 'Alap';
 const URLAP_ID = '1LKzv6g0VT0nYZORCfdtgoPSjRPE7yWZSRVJfcWAu0wM'; // az „Elemzés összegző” Google Űrlap (a lépésenkénti felvételhez)
 const UTOKOVETES_FEJ = ['id', 'munkatars_id', 'ugyfel', 'kulcs', 'datum', 'eredmeny', 'es', 'jegyzet', 'rogzitve', 'szerzo'];
 
@@ -42,6 +40,7 @@ const LAPOK = {
   'Interjúk': ['id', 'prezi_id', 'munkatars_id', 'datum', 'ido', 'allapot', 'jegyzet', 'rogzitve', 'szerzo'],
   'Áthúzások': ['munkatars_id', 'kulcs', 'ugyfel', 'ido', 'szerzo'],
   'Prezik': ['id', 'munkatars_id', 'datum', 'jelolt', 'telefon', 'forras', 'eredmeny', 'jegyzet', 'letrehozva', 'szerzo', 'modositva', 'jelolesek'],
+  'Vezetőjelöltek': ['munkatars_id', 'nev', 'szint', 'csoportok', 'sorrend', 'letrehozva', 'modositva', 'szerzo'],
   'Brigádok': ['id', 'nev', 'tagok', 'megjegyzes', 'aktiv', 'letrehozva', 'szerzo', 'modositva'],
   'Vizsgák': ['id', 'munkatars_id', 'brigad_id', 'datum', 'cim', 'pontok', 'osszegzes', 'rogzitve', 'szerzo', 'modositva'],
   'Célok': ['munkatars_id', 'honap', 'cel', 'vallalas', 'modositva', 'szerzo', 'korrekcio'],
@@ -101,9 +100,9 @@ function kezel_(k) {
     case 'vizsgaMent': return zarral_(function () { return vizsgaMent_(en, k); });
     case 'vizsgaTorol': return zarral_(function () { return vizsgaTorol_(en, k.id); });
     case 'vezetojeloltiOsszes': return en.szerep === 'admin' ? vjOsszes_() : { jog: false };
-    case 'vezetojelolti': admin_(en); return vjAdat_(k.munkatars_id);
     case 'vezetojeloltiAllit': admin_(en); return zarral_(function () { return vjAllit_(en, k); });
-    case 'vezetojeloltiUj': admin_(en); return zarral_(function () { return vjUj_(k.munkatars_id, k.szint); });
+    case 'vezetojeloltiUj': admin_(en); return zarral_(function () { return vjUj_(en, k.munkatars_id, k.szint); });
+    case 'vezetojeloltiMod': admin_(en); return zarral_(function () { return vjMod_(en, k); });
     case 'interjuMent': return zarral_(function () { return interjuMent_(en, k); });
     case 'interjuTorol': return zarral_(function () { return interjuTorol_(en, k.id); });
     case 'preziTorol': return zarral_(function () { return preziTorol_(en, k.id); });
@@ -2026,154 +2025,93 @@ function szam_(v) {
 if (typeof module !== 'undefined') module.exports = { parosit_: parosit_, vezeteknevJelszo_: vezeteknevJelszo_, nevNorm_: nevNorm_ };
 
 
-/* ================= Vezetőjelölti (G.O.B.L.A. táblázat, csak admin) =================
- * Az „Alap” lapon személyenként egy blokk:
- *   B: „Név - Szint” (pl. „Szekér Anna - R3”), 2 üres sor,
- *   csoportfejléc (B „Mérés indításhoz”, F „Előléptetéshez”, J „Vezetőként”), „Téma” sor,
- *   majd tételsorok: mindhárom csoportban Téma | Leoktattam (pipa) | Vizsgázott (pipa) | Megjegyzés.
- *   Ha a pipacella üres, a sor alcím (pl. „2. modul”) vagy szabad szöveges megjegyzés.
- * A legelső, név nélküli blokk az üres sablon: új személy felvételekor ezt másoljuk.
- * A weboldal közvetlenül a táblázat celláiba ír, így a táblázat marad az egyetlen adatforrás.
+/* ================= Vezetőjelöltek (csak admin) =================
+ * A Kontroll SZB táblázat „Vezetőjelöltek” lapján személyenként egy sor; a „csoportok” oszlop JSON:
+ *   [{ cim: 'Mérés indításhoz', tetelek: [{ tema, l: true|false, v: true|false, mj: '' } | { tema, alcim: true } | { tema, szoveg: true }] }, …]
+ *   l = leoktattam, v = vizsgázott, mj = megjegyzés; alcim pl. „2. modul”; szoveg = szabad megjegyzéssor.
+ * (Az adatok 2026 decemberében a „G.O.B.L.A.” táblázatból kerültek ide; azt az oldal már nem használja.)
  */
-const VJ_CSOPORT_OSZLOP = [2, 6, 10]; // B, F, J (1-es indexelés): a „Téma” oszlopok
-
-function vjLap_() {
-  const lap = SpreadsheetApp.openById(GOBLA_TABLAZAT_ID).getSheetByName(GOBLA_LAP);
-  if (!lap) hiba_('A G.O.B.L.A. táblázatban nincs „' + GOBLA_LAP + '” lap.');
-  return lap;
+const VJ_SABLON = [
+  { cim: 'Mérés indításhoz', tetelek: ['#1. modul', 'MT ajánláskérés', 'Toborzási technikák', 'Bemutatkozó szöveg', 'Híd', 'Prezi hívás', 'Próbaelemzés felügyelet',
+    '#2. modul', 'Bemutató igényfelmérés', '1. szb', '2. szb', '3. szb', '5. szb', '6. szb / lezáró szb / vizsgafelkészítés', 'Kontroll szb', 'Prezi tartás', 'MEP'] },
+  { cim: 'Előléptetéshez', tetelek: ['Regisztráció', 'Szülő elemzés', 'Minőség ellenőrzés hívás', 'Interjú', 'Vizsga utáni szb', 'Karrier szb'] },
+  { cim: 'Vezetőként', tetelek: ['Kiégés kezelése', 'Oktatások feladása MT-nek', 'Célalkotás', 'Haladó munkatársak kezelése', 'Vezetői rendszer alkotás', 'Kampányok generálása', 'Fi-Üf.', 'Asszisztencia kiépítése'] }
+];
+function vjSablon_() {
+  return VJ_SABLON.map(function (c) { return { cim: c.cim, tetelek: c.tetelek.map(function (t) { return t.charAt(0) === '#' ? { tema: t.slice(1), alcim: true } : { tema: t, l: false, v: false, mj: '' }; }) }; });
 }
+function vjCsoportok_(sor) { try { const c = JSON.parse(sor.csoportok || '[]'); return Array.isArray(c) ? c : []; } catch (e) { return []; } }
 
-function vjCella_(v) { return v === true || v === false ? v : String(v == null ? '' : v).trim(); }
-
-/** A lap blokkjai: [{ nev, szint, fejSor, csoportSor, vegSor }] (a sorok 1-es indexűek). */
-function vjBlokkok_(ertekek) {
-  const blokkok = [];
-  for (let r = 0; r < ertekek.length; r++) {
-    if (String(ertekek[r][1]).trim() !== 'Mérés indításhoz') continue;
-    // a fejléc fölötti legközelebbi nem üres B cella (max. 4 sorral feljebb) a név
-    let nev = '', szint = '', fejSor = 0;
-    for (let f = r - 1; f >= 0 && f >= r - 4; f--) {
-      const b = String(ertekek[f][1]).trim();
-      if (!b) continue;
-      if (ertekek[f].slice(2).every(function (x) { return x === '' || x === null; })) {
-        const m = /^(.*\S)\s+-\s+(\S.*)$/.exec(b);
-        nev = m ? m[1] : b; szint = m ? m[2] : ''; fejSor = f + 1;
-      }
-      break;
-    }
-    blokkok.push({ nev: nev, szint: szint, fejSor: fejSor, csoportSor: r + 1 });
-  }
-  blokkok.forEach(function (b, i) {
-    const kov = blokkok[i + 1];
-    let veg = kov ? (kov.fejSor || kov.csoportSor) - 1 : ertekek.length;
-    while (veg > b.csoportSor && ertekek[veg - 1].every(function (x) { return x === '' || x === null; })) veg--;
-    b.vegSor = veg;
-  });
-  return blokkok;
-}
-
-/** Egy blokk tartalma csoportonként. */
-function vjTartalom_(ertekek, b) {
-  const csoportok = VJ_CSOPORT_OSZLOP.map(function (o) { return { cim: String(ertekek[b.csoportSor - 1][o - 1]).trim(), tetelek: [] }; });
-  for (let r = b.csoportSor + 1; r <= b.vegSor; r++) {   // a „Téma” fejlécsort kihagyjuk
-    const sor = ertekek[r - 1];
-    if (String(sor[1]).trim() === 'Téma') continue;
-    VJ_CSOPORT_OSZLOP.forEach(function (o, ci) {
-      const tema = String(sor[o - 1] == null ? '' : sor[o - 1]).trim();
-      if (!tema) return;
-      const l = sor[o], v = sor[o + 1], mj = vjCella_(sor[o + 2]);
-      if (l !== true && l !== false) {
-        csoportok[ci].tetelek.push({ sor: r, oszlop: o, tema: tema, szoveg: true, alcim: /^\d+\.\s*modul$/i.test(tema) });
-        return;
-      }
-      csoportok[ci].tetelek.push({ sor: r, oszlop: o, tema: tema, l: l, v: v === true, mj: typeof mj === 'string' ? mj : '' });
-    });
-  }
-  return csoportok;
-}
-
-/** Az összes vezetőjelölt egyszerre (a főoldali áttekintőhöz), és akiket még fel lehet venni. */
+/** Az összes vezetőjelölt (a főoldali áttekintőhöz), és akiket még fel lehet venni. */
 function vjOsszes_() {
-  const lap = vjLap_(), ertekek = lap.getDataRange().getValues(), blokkok = vjBlokkok_(ertekek);
-  const mt = sorok_('Munkatársak').filter(function (m) { return m.aktiv !== 'nem'; });
-  const nevId = {}; mt.forEach(function (m) { nevId[nevNorm_(m.nev)] = m.id; });
-  const emberek = blokkok.filter(function (b) { return b.nev; }).map(function (b) {
-    return { nev: b.nev, szint: b.szint, munkatars_id: nevId[nevNorm_(b.nev)] || '', sor: b.fejSor || b.csoportSor, csoportok: vjTartalom_(ertekek, b) };
-  });
-  const bent = {}; emberek.forEach(function (e) { bent[nevNorm_(e.nev)] = true; });
+  const mt = sorok_('Munkatársak'), aktiv = mt.filter(function (m) { return m.aktiv !== 'nem'; });
+  const nev = {}; mt.forEach(function (m) { nev[m.id] = m.nev; });
+  const sorok = sorok_('Vezetőjelöltek').sort(function (a, b) { return (+a.sorrend || 0) - (+b.sorrend || 0); });
+  const bent = {};
+  const emberek = sorok.map(function (s) { bent[s.munkatars_id] = true; return { munkatars_id: s.munkatars_id, nev: nev[s.munkatars_id] || s.nev, szint: s.szint, csoportok: vjCsoportok_(s) }; });
   return {
-    jog: true, url: 'https://docs.google.com/spreadsheets/d/' + GOBLA_TABLAZAT_ID + '/edit#gid=' + lap.getSheetId(), emberek: emberek,
-    felveheto: mt.filter(function (m) { return !bent[nevNorm_(m.nev)]; }).map(function (m) { return { id: m.id, nev: m.nev, pozicio: m.pozicio, csapat: m.csapat }; })
+    jog: true, emberek: emberek,
+    felveheto: aktiv.filter(function (m) { return !bent[m.id]; }).map(function (m) { return { id: m.id, nev: m.nev, pozicio: m.pozicio, csapat: m.csapat }; })
   };
 }
 
-function vjMunkatars_(id) {
-  const m = sorok_('Munkatársak').filter(function (x) { return x.id === String(id || ''); })[0];
-  if (!m) hiba_('Nincs ilyen munkatárs.');
-  return m;
+function vjSor_(mtId) {
+  const s = sorok_('Vezetőjelöltek').filter(function (x) { return x.munkatars_id === String(mtId || ''); })[0];
+  if (!s) hiba_('Ez a vezetőjelölt már nincs a listában. Frissítsd az oldalt (↻).', 'elavult');
+  return s;
+}
+function vjMent_(en, s, csoportok, tobb) {
+  frissit_('Vezetőjelöltek', s._sor, Object.assign({ csoportok: JSON.stringify(csoportok), modositva: most_(), szerzo: en.email }, tobb || {}));
+}
+/** A tétel ellenőrzése: a megadott helyen tényleg ez a téma áll-e (ha közben más módosított, ne írjunk rossz helyre). */
+function vjTetel_(csoportok, k) {
+  const c = csoportok[Number(k.cs)], t = c && c.tetelek[Number(k.i)];
+  if (!t || String(t.tema).trim() !== String(k.tema || '').trim()) hiba_('A lista közben megváltozott. Frissítsd az oldalt (↻), és próbáld újra.', 'elavult');
+  return t;
 }
 
-function vjAdat_(mtId) {
-  const m = vjMunkatars_(mtId), lap = vjLap_();
-  const ertekek = lap.getDataRange().getValues();
-  const blokkok = vjBlokkok_(ertekek), cel = nevNorm_(m.nev);
-  const b = blokkok.filter(function (x) { return x.nev && nevNorm_(x.nev) === cel; })[0];
-  return {
-    nev: m.nev, url: 'https://docs.google.com/spreadsheets/d/' + GOBLA_TABLAZAT_ID + '/edit#gid=' + lap.getSheetId() + (b ? '&range=B' + (b.fejSor || b.csoportSor) : ''),
-    ember: b ? { nev: b.nev, szint: b.szint, csoportok: vjTartalom_(ertekek, b) } : null,
-    nevek: blokkok.filter(function (x) { return x.nev; }).map(function (x) { return x.nev; })
-  };
-}
-
-/** Egy pipa vagy megjegyzés átírása. A téma szövegét ellenőrizzük, hogy a táblázat közben nem csúszott-e el. */
+/** Pipa vagy megjegyzés. k: { munkatars_id, cs, i, tema, mezo: 'l'|'v'|'m'|'lv', ertek | l, v } */
 function vjAllit_(en, k) {
-  const lap = vjLap_(), sor = Number(k.sor), oszlop = Number(k.oszlop);
-  if (!(sor >= 1) || VJ_CSOPORT_OSZLOP.indexOf(oszlop) < 0) hiba_('Hibás cella.');
-  const tema = String(lap.getRange(sor, oszlop).getValue()).trim();
-  if (tema !== String(k.tema || '').trim()) hiba_('A G.O.B.L.A. táblázat közben megváltozott. Frissítsd az oldalt (↻), és próbáld újra.', 'elavult');
-  if (k.mezo === 'lv') {   // Leoktattam és Vizsgázott egyszerre (az áttekintő táblázat egy kattintása)
-    const r = lap.getRange(sor, oszlop + 1, 1, 2), regi = r.getValues()[0];
-    if ([regi[0], regi[1]].some(function (x) { return x !== true && x !== false; })) hiba_('Ez a cella nem pipa a táblázatban.');
-    r.setValues([[!!k.l, !!k.v]]);
-    return { ok: true };
-  }
-  const mezo = { l: 1, v: 2, m: 3 }[k.mezo];
-  if (!mezo) hiba_('Hibás mező.');
-  const cella = lap.getRange(sor, oszlop + mezo);
-  if (mezo === 3) cella.setValue(String(k.ertek || '').trim());
-  else {
-    const regi = cella.getValue();
-    if (regi !== true && regi !== false) hiba_('Ez a cella nem pipa a táblázatban.');
-    cella.setValue(!!k.ertek);
-  }
+  const s = vjSor_(k.munkatars_id), cs = vjCsoportok_(s), t = vjTetel_(cs, k);
+  if (t.alcim || t.szoveg) hiba_('Ez a sor nem pipálható.');
+  if (k.mezo === 'lv') { t.l = !!k.l; t.v = !!k.v; }
+  else if (k.mezo === 'l' || k.mezo === 'v') t[k.mezo] = !!k.ertek;
+  else if (k.mezo === 'm') t.mj = String(k.ertek || '').trim().slice(0, 500);
+  else hiba_('Hibás mező.');
+  vjMent_(en, s, cs);
   return { ok: true };
 }
 
-/** Új személy: a sablonblokk (az első, név nélküli) másolása a lap aljára, üres pipákkal. */
-function vjUj_(mtId, szint) {
-  const m = vjMunkatars_(mtId), lap = vjLap_();
-  const ertekek = lap.getDataRange().getValues(), blokkok = vjBlokkok_(ertekek);
-  if (blokkok.some(function (x) { return x.nev && nevNorm_(x.nev) === nevNorm_(m.nev); })) hiba_(m.nev + ' már szerepel a G.O.B.L.A. táblázatban.');
-  const sablon = blokkok.filter(function (x) { return !x.nev; })[0] || blokkok[0];
-  if (!sablon) hiba_('A G.O.B.L.A. táblázatban nincs sablonblokk.');
-  const mintaFej = blokkok.filter(function (x) { return x.fejSor; })[0];
-  const fejSor = Math.max(lap.getLastRow(), 1) + 4, csoportSor = fejSor + 3, magas = sablon.vegSor - sablon.csoportSor + 1;
-  if (lap.getMaxRows() < csoportSor + magas) lap.insertRowsAfter(lap.getMaxRows(), csoportSor + magas - lap.getMaxRows());
-  if (mintaFej) lap.getRange(mintaFej.fejSor, 1, 1, 13).copyTo(lap.getRange(fejSor, 1, 1, 13), { formatOnly: true });
-  lap.getRange(fejSor, 2).setValue(m.nev + (String(szint || '').trim() ? ' - ' + String(szint).trim() : ''));
-  lap.getRange(sablon.csoportSor, 1, magas, 13).copyTo(lap.getRange(csoportSor, 1, magas, 13));
-  // a sablon pipáit és megjegyzéseit üresre állítjuk (ha a sablonban valaki pipált volna)
-  const uj = lap.getRange(csoportSor, 1, magas, 13).getValues();
-  uj.forEach(function (sor, i) {
-    VJ_CSOPORT_OSZLOP.forEach(function (o) {
-      if (sor[o] === true) lap.getRange(csoportSor + i, o + 1).setValue(false);
-      if (sor[o + 1] === true) lap.getRange(csoportSor + i, o + 2).setValue(false);
-      if ((sor[o] === true || sor[o] === false) && sor[o + 2] !== '') lap.getRange(csoportSor + i, o + 3).setValue('');
-    });
-  });
-  return vjAdat_(mtId);
+/** Új vezetőjelölt az alap témalistával. */
+function vjUj_(en, mtId, szint) {
+  const m = sorok_('Munkatársak').filter(function (x) { return x.id === String(mtId || ''); })[0];
+  if (!m) hiba_('Nincs ilyen munkatárs.');
+  const l = sorok_('Vezetőjelöltek');
+  if (l.some(function (x) { return x.munkatars_id === m.id; })) hiba_(m.nev + ' már a vezetőjelöltek között van.');
+  const sorrend = l.reduce(function (a, x) { return Math.max(a, +x.sorrend || 0); }, 0) + 1;
+  hozzaad_('Vezetőjelöltek', { munkatars_id: m.id, nev: m.nev, szint: String(szint || '').trim().slice(0, 20), csoportok: JSON.stringify(vjSablon_()), sorrend: sorrend, letrehozva: most_(), modositva: '', szerzo: en.email });
+  return { ok: true, nev: m.nev };
 }
 
+/** Módosítás: k: { munkatars_id, szint? , ujTema?: { cs, tema, alcim? }, torolTema?: { cs, i, tema }, torol?: true } */
+function vjMod_(en, k) {
+  const s = vjSor_(k.munkatars_id);
+  if (k.torol) { torol_('Vezetőjelöltek', s._sor); return { ok: true }; }
+  const cs = vjCsoportok_(s), tobb = {};
+  if (k.szint !== undefined) tobb.szint = String(k.szint || '').trim().slice(0, 20);
+  if (k.ujTema) {
+    const c = cs[Number(k.ujTema.cs)], tema = String(k.ujTema.tema || '').trim().slice(0, 120);
+    if (!c) hiba_('Hibás csoport.');
+    if (!tema) hiba_('Add meg a téma nevét.');
+    c.tetelek.push(k.ujTema.alcim ? { tema: tema, alcim: true } : { tema: tema, l: false, v: false, mj: '' });
+  }
+  if (k.torolTema) {
+    vjTetel_(cs, k.torolTema);
+    cs[Number(k.torolTema.cs)].tetelek.splice(Number(k.torolTema.i), 1);
+  }
+  vjMent_(en, s, cs, tobb);
+  return { ok: true };
+}
 
 /* ================= Brigádok és vizsgáztatás (admin + vezetők) =================
  * Brigádok: vezetőjelölti csoportok (tagok: munkatárs-azonosítók vesszővel).
@@ -2201,22 +2139,13 @@ function vizsgak_(en) {
   return { brigadok: brigadok, vizsgak: vizsgak, temak: vizsgaTemak_(), nevek: szerzok };
 }
 
-/** Témajavaslatok a G.O.B.L.A. sablonblokkjából (10 percig gyorsítótárazva). */
+/** Témajavaslatok a vezetőjelölti alap témalistából. */
 function vizsgaTemak_() {
-  const c = CacheService.getScriptCache(), k = 'vizsga_temak_v1', m = c.get(k);
-  if (m) return JSON.parse(m);
-  let csoportok = [];
-  try {
-    const ertekek = vjLap_().getDataRange().getValues(), blokkok = vjBlokkok_(ertekek);
-    const sablon = blokkok.filter(function (x) { return !x.nev; })[0] || blokkok[0];
-    if (sablon) csoportok = vjTartalom_(ertekek, sablon).map(function (cs) {
-      const l = []; let al = '';
-      cs.tetelek.forEach(function (t) { if (t.alcim) al = t.tema; else if (!t.szoveg) l.push({ t: t.tema, al: al }); });
-      return { cim: cs.cim, temak: l };
-    });
-  } catch (e) { csoportok = []; }
-  c.put(k, JSON.stringify(csoportok), 600);
-  return csoportok;
+  return vjSablon_().map(function (c) {
+    const l = []; let al = '';
+    c.tetelek.forEach(function (t) { if (t.alcim) al = t.tema; else l.push({ t: t.tema, al: al }); });
+    return { cim: c.cim, temak: l };
+  });
 }
 
 function brigadMent_(en, k) {
