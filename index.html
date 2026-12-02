@@ -149,8 +149,9 @@ var API = "";
   .be-sor2 { grid-template-columns: minmax(160px, 2fr) 120px 32px; min-width: 0; }
   .be-sor3 { grid-template-columns: 60px minmax(120px, 1.5fr) minmax(120px, 2fr) 32px; min-width: 0; }
   .pl-nyil { font-size: 1.1rem; padding: 6px 14px; } .pl-nyil:disabled { opacity: .35; cursor: default; }
-  .vz-tabla { display: flex; gap: 14px; overflow-x: auto; align-items: flex-start; padding: 4px 2px 16px; -webkit-overflow-scrolling: touch; }
-  .vz-lista { flex: 0 0 280px; background: var(--card); border-radius: 16px; padding: 10px; display: flex; flex-direction: column; gap: 8px; max-height: calc(100vh - 240px); }
+  /* a listák több sorba törnek: mind látszik görgetés nélkül */
+  .vz-tabla { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 14px; align-items: start; padding: 4px 2px 16px; }
+  .vz-lista { min-width: 0; background: var(--card); border-radius: 16px; padding: 10px; display: flex; flex-direction: column; gap: 8px; max-height: calc(100vh - 240px); }
   .vz-lista header { display: flex; align-items: center; gap: 6px; }
   .vz-l-cim { flex: 1; min-width: 0; background: transparent; border: 1px solid transparent; border-radius: 8px; color: var(--ink); font: inherit; font-weight: 700; padding: 6px 8px; }
   .vz-l-cim:focus { background: var(--bg); border-color: var(--accent); outline: none; }
@@ -192,7 +193,7 @@ var API = "";
   .vz-m-uj { display: flex; gap: 8px; align-items: flex-start; } .vz-m-uj button { flex: 0 0 auto; }
   .vz-megj li { background: var(--bg); border-radius: 10px; padding: 8px 12px; } .vz-megj li div { font-size: .8rem; color: var(--muted); display: flex; justify-content: space-between; align-items: center; } .vz-megj p { margin: 4px 0 0; overflow-wrap: anywhere; }
   .vz-m-lab { display: flex; justify-content: space-between; align-items: center; color: var(--muted); font-size: .8rem; margin: 10px 0 0; }
-  @media (max-width: 560px) { .vz-lista { flex-basis: 84vw; } .vz-m-sor { grid-template-columns: 1fr; } .vz-modal { padding: 18px 14px; } }
+  @media (max-width: 560px) { .vz-tabla { grid-template-columns: 1fr; } .vz-m-sor { grid-template-columns: 1fr; } .vz-modal { padding: 18px 14px; } }
   .bd-lista { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 10px; margin-bottom: 16px; }
   .bd-kartya { text-align: left; background: var(--card); border: 2px solid var(--line); border-radius: 16px; padding: 12px 14px; color: var(--ink); font: inherit; cursor: pointer; display: grid; gap: 4px; }
   .bd-kartya.akt { border-color: var(--accent); background: var(--card2); }
