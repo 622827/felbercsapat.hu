@@ -960,7 +960,7 @@ var GOOGLE_CLIENT_ID = "999225694231-2mss6tomkc726fute26bc5krj9l94qb4.apps.googl
         (vanMeres ? '<button role="tab" data-n="meres" aria-selected="' + (nezet === "meres") + '">📏 Fiókvezetői mérés</button>' : "") +
         (vanBd ? '<button role="tab" data-n="bedolgozas" aria-selected="' + (nezet === "bedolgozas") + '">🧩 Bedolgozás</button>' : "") +
         '<button role="tab" data-n="csapatfa" aria-selected="' + (nezet === "csapatfa") + '">🌳 Csapatfa</button>' +
-        (vanVje ? '<button role="tab" data-n="vjelolt" aria-selected="' + (nezet === "vjelolt") + '">🎓 Vezetőjelöltek</button>' : "") +
+        (vanVje ? '<button role="tab" data-n="vjelolt" aria-selected="' + (nezet === "vjelolt") + '">🎓 Vezetőjelölti</button>' : "") +
         '<a class="tab-link" href="telefonparty.html">📞 Telefonparty</a></div>' +
       (d.lapok && d.lapok.length > 1 && nezet !== "pipeline" && nezet !== "csapatfa" && nezet !== "meres" && nezet !== "bedolgozas" && nezet !== "vezetoi" && nezet !== "vjelolt" ? '<select class="q" id="lap" aria-label="Negyedév">' + d.lapok.map(function (l) { return '<option' + (l === d.lap ? " selected" : "") + ">" + esc(l) + "</option>"; }).join("") + "</select>" : "") +
       (nezet === "havi" ? '<div class="tabs" role="tablist" aria-label="Hónap">' + d.honapok.map(function (m, i) {
@@ -1656,7 +1656,7 @@ var GOOGLE_CLIENT_ID = "999225694231-2mss6tomkc726fute26bc5krj9l94qb4.apps.googl
   function vjeTemaKulcs(t) { return String(t || "").trim().toLowerCase().replace(/\s+/g, " ").replace(/szövegek$/, "szöveg"); }
   function vjeNezet() {
     var d = VJE.d;
-    var h = '<section class="vje"><div class="vje-fej"><div><h2>🎓 Vezetőjelöltek</h2><p>Ki miből van leoktatva és miből vizsgázott. Csak te látod.</p></div>' +
+    var h = '<section class="vje"><div class="vje-fej"><div><h2>🎓 Vezetőjelölti</h2><p>Ki miből van leoktatva és miből vizsgázott. Csak te látod.</p></div>' +
       '<div class="vje-gombok"><div class="vje-mod" role="group" aria-label="Nézet"><button type="button" data-vje-mod="kartya" aria-pressed="' + (VJE.mod !== "tabla") + '">Kártyák</button><button type="button" data-vje-mod="tabla" aria-pressed="' + (VJE.mod === "tabla") + '">Áttekintő táblázat</button></div>' +
       '<button type="button" class="kilep" id="vjeFrissit">↻ Frissítés</button></div></div>';
     if (!d) return h + '<p class="' + (VJE.hiba ? "vje-hiba" : "") + '">' + esc(VJE.hiba || "Betöltés…") + "</p></section>";
