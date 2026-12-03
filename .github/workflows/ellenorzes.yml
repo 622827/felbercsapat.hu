@@ -1,0 +1,40 @@
+name: Ellenőrzés
+
+# Minden módosításnál (pull request a main ágra, és a main ágra kerülés után) végigkattintja az oldalt
+# kitalált adatokkal, és hibát jelez, ha JavaScript-hiba, „NaN”/„undefined” vagy szétesett elrendezés van.
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  oldal:
+    name: Oldal ellenőrzése
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Szintaxis (Code.gs és az oldalak szkriptjei)
+        run: |
+          node -e "new Function(require('fs').readFileSync('szb-script/Code.gs','utf8'))"
+          node -e "
+            const fs=require('fs');let rossz=0;
+            for (const f of ['index.html','szb.html','telefonparty.html']) {
+              const s=fs.readFileSync(f,'utf8');
+              for (const m of s.matchAll(/<script>([\s\S]*?)<\/script>/g)) { try { new Function(m[1]); } catch (e) { console.log(f+': '+e.message); rossz=1; } }
+            }
+            process.exit(rossz);"
+      - name: Playwright telepítése
+        run: |
+          npm install --no-save --no-audit --no-fund playwright@1.63.0
+          npx playwright install --with-deps chromium
+      - name: Az oldal végigkattintása
+        run: node teszt/smoke.js
