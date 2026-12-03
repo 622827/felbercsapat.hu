@@ -632,7 +632,7 @@ var SZB_API = "https://script.google.com/macros/s/AKfycbz-b4P9aSq3he5q8enKIR3jfd
       '<div class="fulek" role="tablist" aria-label="Munkatárs menü">' +
         (m.csakSzb ? "" : '<button type="button" role="tab" data-ful="pipeline" aria-selected="' + (S.ful === "pipeline") + '"><span aria-hidden="true">📈</span>Ügyfeleim</button>') +
         '<button type="button" role="tab" data-ful="szb" aria-selected="' + (S.ful === "szb") + '"><span aria-hidden="true">📝</span>' + (mtars() ? "Teendők" : "Kontroll SZB") + "</button>" +
-        (vezetoPoz(m) && !m.csakSzb ? '<button type="button" role="tab" data-ful="csapat" aria-selected="' + (S.ful === "csapat") + '"><span aria-hidden="true">🤝</span>Csapatépítés</button>' : "") + + "</div>" +
+        (vezetoPoz(m) && !m.csakSzb ? '<button type="button" role="tab" data-ful="csapat" aria-selected="' + (S.ful === "csapat") + '"><span aria-hidden="true">🤝</span>Csapatépítés</button>' : "") + "</div>" +
       '<div id="fulCsapat" class="ful"' + (S.ful === "csapat" ? "" : " hidden") + '><div id="csapatEpites"></div></div>' +
       '<div id="fulValaszt" class="ures"' + (S.ful ? " hidden" : "") + '>Válaszd ki fent, mit nyitsz meg: <b>Ügyfeleim</b> vagy <b>Kontroll SZB</b>.</div>' +
       '<div id="fulPipeline" class="ful"' + (S.ful === "pipeline" ? "" : " hidden") + '><section><div id="pipe" class="pipe"><p class="ures">Ügyfelek betöltése…</p></div></section></div>' +
