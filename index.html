@@ -880,7 +880,11 @@ var GOOGLE_CLIENT_ID = "999225694231-2mss6tomkc726fute26bc5krj9l94qb4.apps.googl
    */
   var POZICIO_JAVITAS = { "Horváth-Varga Péter": "Spec", "Nagy Mila": "VJ", "Majoros Dávid": "VJ", "Szolnoki Imre": "VJ", "Szekér Anna": "VJ" };
   var SZINT_JAVITAS = { "Kovács S. József": "R2" };
+  /* Kilépett munkatársak: a rögzített csapatbeosztásból (csapatfa, csapatok, rekord) kimaradnak. */
+  var KILEPETT = ["Szabó Levente"];
   function pozicioJavit(d) {
+    var ki = {}; KILEPETT.forEach(function (n) { ki[faNev(n).toLowerCase()] = 1; });
+    (d.honapok || []).forEach(function (h) { h.csapatok.forEach(function (c) { c.tagok = c.tagok.filter(function (t) { return !ki[faNev(t.nev).toLowerCase()]; }); }); });
     var j = {}, sz = {}; Object.keys(POZICIO_JAVITAS).forEach(function (n) { j[faNev(n).toLowerCase()] = POZICIO_JAVITAS[n]; });
     Object.keys(SZINT_JAVITAS).forEach(function (n) { sz[faNev(n).toLowerCase()] = SZINT_JAVITAS[n]; });
     (d.honapok || []).forEach(function (h) { h.csapatok.forEach(function (c) { c.tagok.forEach(function (t) {
@@ -2002,7 +2006,11 @@ var GOOGLE_CLIENT_ID = "999225694231-2mss6tomkc726fute26bc5krj9l94qb4.apps.googl
       if (valt) { BE.ver++; if (S.data && !BE.szerk && !irasFolyik()) rajzol(); }
     }).catch(function () { BE.betolt = false; });
   }
-  function beCsapatok() { return BE.adat && Array.isArray(BE.adat.csapatok) && BE.adat.csapatok.length ? BE.adat.csapatok : null; }
+  function beCsapatok() {
+    if (!(BE.adat && Array.isArray(BE.adat.csapatok) && BE.adat.csapatok.length)) return null;
+    var ki = {}; KILEPETT.forEach(function (n) { ki[faNev(n).toLowerCase()] = 1; });
+    return BE.adat.csapatok.map(function (c) { return Object.assign({}, c, { tagok: c.tagok.filter(function (t) { return !ki[faNev(t.nev).toLowerCase()]; }) }); });
+  }
   function beJut(d) { return (BE.adat && BE.adat.jutalmak && BE.adat.jutalmak.szintek) ? BE.adat.jutalmak : d.jutalmak; }
   /** Az év végi rekord céljai és csapatai a beállításból (a h a rekord-hónap másolata). */
   function beRekord(h) {
