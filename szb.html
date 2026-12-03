@@ -703,7 +703,8 @@ var SZB_API = "https://script.google.com/macros/s/AKfycbz-b4P9aSq3he5q8enKIR3jfd
     if (!$("vzTartalom")) main.innerHTML = h;
     else { main.querySelectorAll("[data-vzful]").forEach(function (b) { b.setAttribute("aria-selected", String(b.dataset.vzful === VZ.ful)); }); }
     $("vissza").onclick = function () { S.nezet = "mt"; $("app").classList.remove("reszletben"); rajzolLista(); rajzolReszletVaz(); };
-    $("vzFrissit").onclick = function () { vzBetolt(true); toast("Frissítés…"); };
+    var vzf = $("vzFrissit"); vzf.disabled = !!VZ.tolt; vzf.textContent = VZ.tolt ? "⏳ Éppen frissít" : "↻ Frissítés";   // a fejléc megmarad újrarajzoláskor, a gomb állapotát itt állítjuk
+    vzf.onclick = function () { this.disabled = true; this.textContent = "⏳ Éppen frissít"; vzBetolt(true); };
     main.querySelector(".fulek").onclick = function (e) { var b = e.target.closest("[data-vzful]"); if (!b) return; VZ.ful = b.dataset.vzful; lsSet("szb_vz_ful", VZ.ful); rajzolVizsga(); };
     var el = $("vzTartalom");
     if (!VZ.d) { el.innerHTML = VZ.hiba ? '<p class="hiba">' + esc(VZ.hiba) + "</p>" : '<p class="heti">Betöltés…</p>'; return; }
