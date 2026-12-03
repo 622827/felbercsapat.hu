@@ -976,7 +976,9 @@ var GOOGLE_CLIENT_ID = "999225694231-2mss6tomkc726fute26bc5krj9l94qb4.apps.googl
 
     var frissitve = new Date(d.frissitve);
     function statusz(ido, vallalas) {
-      return '<div class="status"><span id="allapot">' + (d.elo ? "● Élő · " : "Csapatok és célok rögzítve: ") + frissitve.toLocaleString("hu-HU", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }) + "</span>" +
+      // az utolsó sikeres élő frissítés (Ügyfeleim, mérés, beállítások) ideje; a rögzített CÉLOK-fájl dátuma nem számít
+      var fr0 = S.frissitve || (PL.adat && PL.adat.ido ? new Date(PL.adat.ido) : null);
+      return '<div class="status"><span id="allapot">' + (fr0 ? "Frissítve: " + fr0.toLocaleString("hu-HU", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }) : "Betöltés…") + '</span>' +
         '<button id="frissit" type="button">↻ Frissítés</button>' +
         (ido != null && ido > 0 && ido < 1 ? '<span class="legend"><i></i> időarányos (' + szazalek(ido) + ")</span>" : "") +
         (vallalas ? '<span class="legend"><i class="v"></i> vállalás</span>' : "") + "</div>";
@@ -1245,7 +1247,7 @@ var GOOGLE_CLIENT_ID = "999225694231-2mss6tomkc726fute26bc5krj9l94qb4.apps.googl
       MR.betolt = false; MR.probak = 0;
       if (MR.fuggo > 0 || MR.szerk) return;   // épp mentés/szerkesztés folyik: nem írjuk felül a helyi állapotot
       var elotte = MR.lista ? MR.lista.length : -1;
-      MR.lista = d.meresek; MR.hiba = "";
+      MR.lista = d.meresek; MR.hiba = ""; S.frissitve = new Date();
       try { localStorage.setItem("fbr_mr_v1", JSON.stringify({ meresek: d.meresek })); } catch (e) {}
       if (MR.i >= MR.lista.length) MR.i = 0;
       if (S.data && !MR.szerk && !MR.ment && (S.nezet === "meres" || elotte !== MR.lista.length)) rajzol();
@@ -1993,7 +1995,7 @@ var GOOGLE_CLIENT_ID = "999225694231-2mss6tomkc726fute26bc5krj9l94qb4.apps.googl
       if (d && d.kod === "auth" && !ujra && FBR.szbBelep) return FBR.szbBelep().then(function (ok) { if (ok) beLetolt(true); });
       if (!d || d.hiba) return;
       var valt = JSON.stringify(d.adat || null) !== JSON.stringify(BE.adat) || !!d.admin !== BE.admin;
-      BE.adat = d.adat || null; BE.admin = !!d.admin;
+      BE.adat = d.adat || null; BE.admin = !!d.admin; S.frissitve = new Date();
       try { localStorage.setItem("fbr_be_v1", JSON.stringify({ adat: BE.adat, admin: BE.admin })); } catch (e) {}
       if (valt) { BE.ver++; if (S.data && !BE.szerk && !irasFolyik()) rajzol(); }
     }).catch(function () { BE.betolt = false; });
@@ -2162,7 +2164,7 @@ var GOOGLE_CLIENT_ID = "999225694231-2mss6tomkc726fute26bc5krj9l94qb4.apps.googl
     return PL.prom = fetch(SZB_API, { method: "POST", body: JSON.stringify({ muvelet: "pipelineOsszesito", token: szbToken(), friss: !!friss }) }).then(function (r) { return r.json(); }).then(function (d) {
       if (d && d.kod === "auth" && !ujra) return FBR.szbBelep().then(function (ok) { PL.betolt = false; if (ok) return plLetolt(true, friss); PL.hiba = "Az elemzés összegző megtekintéséhez lépj ki, majd lépj be újra."; kesz(); });
       if (!d || d.hiba) { if (!PL.adat) PL.hiba = (d && d.hiba) || "Hibás válasz."; else PL.frissHiba = "⚠️ Nem sikerült frissíteni" + (d && d.hiba ? " (" + d.hiba + ")" : "") + " – próbáld újra."; }
-      else { PL.adat = d; PL.hiba = ""; PL.regi = false; try { localStorage.setItem("fbr_pl_v1", JSON.stringify(d)); } catch (e) {} }
+      else { PL.adat = d; PL.hiba = ""; PL.regi = false; S.frissitve = new Date(); try { localStorage.setItem("fbr_pl_v1", JSON.stringify(d)); } catch (e) {} }
       kesz();
     }).catch(function () { if (PL.adat) PL.frissHiba = "⚠️ Nem sikerült frissíteni (hálózati hiba) – próbáld újra."; else PL.hiba = "Nem sikerült betölteni az elemzés összegző adatait."; kesz(); });
   }
