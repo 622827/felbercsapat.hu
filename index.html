@@ -762,9 +762,11 @@ var GOOGLE_CLIENT_ID = "999225694231-2mss6tomkc726fute26bc5krj9l94qb4.apps.googl
    */
   function frissitesGomb(fn) {
     var g = document.getElementById("frissit"); if (!g) return;
+    if (S.frissul) { g.disabled = true; g.textContent = "⏳ Éppen frissít"; }
     g.onclick = function () {
-      g.disabled = true; g.textContent = "⏳ Éppen frissít";
+      g.disabled = true; g.textContent = "⏳ Éppen frissít"; S.frissul = true;   // a közbeni újrarajzolások is „Éppen frissít”-et mutatnak
       var vege = function (hiba) {
+        S.frissul = false;
         rajzol();
         if (hiba) { var a = document.getElementById("allapot") || document.getElementById("vzAllapot") || document.getElementById("bdAllapot"); if (a) a.textContent = "⚠️ Nem sikerült frissíteni – próbáld újra."; }
       };

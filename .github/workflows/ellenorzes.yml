@@ -38,3 +38,5 @@ jobs:
           npx playwright install --with-deps chromium
       - name: Az oldal végigkattintása
         run: node teszt/smoke.js
+      - name: Frissítés gombok
+        run: node teszt/frissites.js
