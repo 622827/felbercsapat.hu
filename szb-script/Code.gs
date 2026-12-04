@@ -34,7 +34,7 @@ const LAPOK = {
   'Felhasználók': ['email', 'nev', 'szerep', 'munkatars_id', 'csapat', 'jelszo_hash', 'so', 'aktiv', 'letrehozva'],
   'Munkatársak': ['id', 'nev', 'csapat', 'pozicio', 'sorrend', 'aktiv', 'felettes'],
   'Jegyzetek': ['id', 'munkatars_id', 'datum', 'szoveg', 'mentve', 'szerzo', 'modositva'],
-  'Feladatok': ['id', 'munkatars_id', 'szoveg', 'hatarido', 'kesz', 'letrehozva', 'kesz_ido', 'szerzo'],
+  'Feladatok': ['id', 'munkatars_id', 'szoveg', 'hatarido', 'kesz', 'letrehozva', 'kesz_ido', 'szerzo', 'emlekezteto'],
   'Telefonpartyk': ['id', 'nev', 'datum', 'helyek', 'letrehozva', 'szerzo'],
   'Telefonparty': ['party_id', 'kulcs', 'nev', 'csapat', 'db', 'modositva', 'szerzo'],
   'Interjúk': ['id', 'prezi_id', 'munkatars_id', 'datum', 'ido', 'allapot', 'jegyzet', 'rogzitve', 'szerzo'],
@@ -1827,6 +1827,62 @@ function beallitas() {
   if (!van) ScriptApp.newTrigger('csoportSzinkron').timeBased().everyHours(1).create();
   Logger.log('Kész: lapok, admin, óránkénti szinkron.');
   csoportSzinkron();
+}
+
+/* ================= Feladat-emlékeztető e-mail ================= */
+
+/**
+ * Egyszer futtasd a szerkesztőben (▶ Futtatás): engedélyt kér az e-mail küldésére, és beállítja az óránkénti emlékeztetőt.
+ */
+function emlekeztetoBeallitas() {
+  const van = ScriptApp.getProjectTriggers().some(function (t) { return t.getHandlerFunction() === 'feladatEmlekezteto'; });
+  if (!van) ScriptApp.newTrigger('feladatEmlekezteto').timeBased().everyHours(1).create();
+  Logger.log('Kész: óránkénti feladat-emlékeztető beállítva. Maradék napi e-mail keret: ' + MailApp.getRemainingDailyQuota());
+  feladatEmlekezteto();
+}
+
+/** Időzített futtatás (óránként). */
+function feladatEmlekezteto() {
+  Logger.log(JSON.stringify(zarral_(feladatEmlekezteto_)));
+}
+
+/**
+ * A BL által rögzített (a „Felber” nevű felhasználók – vagy a FELADAT_EMLEKEZTETO_SZERZOK script-tulajdonságban felsorolt e-mailek – által
+ * felvett), még nyitott, határidős feladatokról a határidő előtt 2 nappal reggel 8-tól e-mailt küld a munkatársnak. Feladatonként egyszer.
+ */
+function feladatEmlekezteto_() {
+  const fh = sorok_('Felhasználók').filter(function (u) { return u.aktiv !== 'nem'; });
+  const kezi = String(PropertiesService.getScriptProperties().getProperty('FELADAT_EMLEKEZTETO_SZERZOK') || '').split(',').map(emailNorm_).filter(String);
+  const szerzok = {};
+  if (kezi.length) kezi.forEach(function (e) { szerzok[e] = true; });
+  else fh.forEach(function (u) { if (/^felber\b/.test(nevNorm_(u.nev))) szerzok[emailNorm_(u.email)] = true; });
+  const mtNev = {}; sorok_('Munkatársak').forEach(function (m) { mtNev[m.id] = m.nev; });
+  const most = new Date(), eredmeny = { elkuldve: 0, kihagyva: 0 };
+  sorok_('Feladatok').forEach(function (f) {
+    if (f.kesz === 'igen' || f.emlekezteto || !szerzok[emailNorm_(f.szerzo)]) return;
+    const d = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(f.hatarido || '')); if (!d) return;
+    const hatarnap = new Date(+d[1], +d[2] - 1, +d[3]), vege = new Date(+d[1], +d[2] - 1, +d[3] + 1);
+    const kuldes = new Date(hatarnap.getTime()); kuldes.setDate(kuldes.getDate() - 2); kuldes.setHours(8, 0, 0, 0);
+    if (most < kuldes || most >= vege) return;
+    // a felhasználó a munkatársi azonosítóval, vagy (pl. vezetőknél) a nevével kapcsolódik a munkatárshoz
+    const cimzett = fh.filter(function (u) { return u.munkatars_id === f.munkatars_id && u.email; })[0] ||
+      fh.filter(function (u) { return u.email && mtNev[f.munkatars_id] && nevNorm_(u.nev) === nevNorm_(mtNev[f.munkatars_id]); })[0];
+    if (!cimzett) { eredmeny.kihagyva++; return; }
+    const nev = (mtNev[f.munkatars_id] || cimzett.nev || '').split(' ').slice(-1)[0];
+    const datum = Utilities.formatDate(hatarnap, Session.getScriptTimeZone(), 'yyyy. MM. dd.');
+    function e(s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+    MailApp.sendEmail({
+      to: cimzett.email,
+      name: 'Felber BL',
+      subject: 'Emlékeztető: feladat – határidő ' + datum,
+      htmlBody: '<p>Szia ' + e(nev) + '!</p><p>Emlékeztetőül: ezt a feladatot kaptad, a határideje <b>' + e(datum) + '</b>:</p>' +
+        '<blockquote style="border-left:4px solid #B08326;margin:12px 0;padding:8px 14px;background:#f7f1e3">' + e(f.szoveg).replace(/\n/g, '<br>') + '</blockquote>' +
+        '<p>Ha kész, pipáld ki itt: <a href="https://felbercsapat.hu/szb.html">felbercsapat.hu – Teendők</a></p><p>Felber BL</p>'
+    });
+    frissit_('Feladatok', f._sor, { emlekezteto: most_() });
+    eredmeny.elkuldve++;
+  });
+  return eredmeny;
 }
 
 /* ================= Google-csoport szinkron ================= */
