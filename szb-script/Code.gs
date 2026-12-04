@@ -83,6 +83,7 @@ function kezel_(k) {
     case 'kilepes': PropertiesService.getScriptProperties().deleteProperty('m_' + k.token); return { ok: true };
     case 'adatok': return adatok_(en);
     case 'pipeline': return pipeline_(en, k.munkatars_id, !!k.friss);
+    case 'ugyfelKereses': return ugyfelKereses_(en, k.q);
     case 'pipelineOsszesito': return pipelineOsszesito_(en, !!k.friss);
     case 'celokMent': return zarral_(function () { return celokMent_(en, k); });
     case 'korrekcioMent': return zarral_(function () { return korrekcioMent_(en, k); });
@@ -271,7 +272,7 @@ function enAdat_(f) { return { email: f.email, nev: f.nev, szerep: f.szerep, mun
 function admin_(en) { if (en.szerep !== 'admin') hiba_('Ehhez nincs jogosultságod.'); }
 /** Mindent láthat: az admin és a megtekintő („megfigyelo” szerep – csak olvasás). */
 function latMindent_(en) { return en.szerep === 'admin' || en.szerep === 'megfigyelo'; }
-const MEGTEKINTO_MUVELETEK = ['beallitasok', 'vezetoi', 'kilepes', 'adatok', 'pipeline', 'pipelineOsszesito', 'urlap', 'eredmeny', 'telefonparty', 'meresek', 'bedolgozasok', 'szinkronAllapot', 'vizsgak'];
+const MEGTEKINTO_MUVELETEK = ['ugyfelKereses', 'beallitasok', 'vezetoi', 'kilepes', 'adatok', 'pipeline', 'pipelineOsszesito', 'urlap', 'eredmeny', 'telefonparty', 'meresek', 'bedolgozasok', 'szinkronAllapot', 'vizsgak'];
 
 function lathatoMunkatarsak_(en) {
   const mt = sorok_('Munkatársak').filter(function (m) { return m.aktiv !== 'nem'; });
@@ -709,6 +710,33 @@ function athuzas_(en, k) {
   if (k.be && !meglevo.length) hozzaad_('Áthúzások', { munkatars_id: k.munkatars_id, kulcs: kulcs, ugyfel: ugyfel, ido: most_(), szerzo: en.email });
   if (!k.be) meglevo.map(function (x) { return x._sor; }).sort(function (a, b) { return b - a; }).forEach(function (s2) { torol_('Áthúzások', s2); });
   return { ok: true, athuzott: athuzottak_(k.munkatars_id) };
+}
+/**
+ * Ügyfélkereső: név (ékezet nélkül is) vagy telefonszám-részlet alapján keres azoknak a munkatársaknak az ügyfelei között,
+ * akiknek az Ügyfeleim-jét a belépett felhasználó amúgy is látja (admin/megfigyelő: mindenki, vezető: a csapata + saját, munkatárs: saját).
+ */
+function ugyfelKereses_(en, q) {
+  function egyszeru(s) { return String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim(); }
+  const kq = egyszeru(q), szamok = String(q || '').replace(/\D/g, '');
+  if (kq.length < 2) return { talalatok: [], q: String(q || '') };
+  const mt = sorok_('Munkatársak').filter(function (m) { return m.aktiv !== 'nem'; });
+  const sajat = sajatId_(en, mt), lathato = {};
+  lathatoMunkatarsak_(en).forEach(function (m) { if (!m.csakSzb) lathato[m.id] = true; });
+  if (sajat) lathato[sajat] = true;
+  const talalatok = [];
+  mt.filter(function (m) { return lathato[m.id]; }).forEach(function (m) {
+    let adat; try { adat = gyorsTar_('pipe_v1_' + m.id, function () { return pipelineAdat_(m); }, false); } catch (e) { return; }
+    const f = adat.fejlec || [], ui = f.findIndex(function (h) { return /ügyfél neve/i.test(h); }), ti = f.findIndex(function (h) { return /telefon/i.test(h); }), tip = f.findIndex(function (h) { return /igényfelmérés vagy szerviz/i.test(h); });
+    if (ui < 0) return;
+    (adat.sorok || []).forEach(function (r, i) {
+      const nev = String(r[ui] || '').trim(); if (!nev) return;
+      const tel = ti > -1 ? String(r[ti] || '').replace(/\D/g, '') : '';
+      if (egyszeru(nev).indexOf(kq) > -1 || (szamok.length >= 4 && tel.indexOf(szamok) > -1))
+        talalatok.push({ munkatars_id: m.id, munkatars: m.nev, ugyfel: nev, datum: String(r[0] || '').slice(0, 12), tipus: tip > -1 ? String(r[tip] || '') : '', kulcs: (adat.kulcsok || [])[i] || '' });
+    });
+  });
+  talalatok.sort(function (a, b) { return a.ugyfel.localeCompare(b.ugyfel, 'hu') || String(b.datum).localeCompare(String(a.datum)); });
+  return { talalatok: talalatok.slice(0, 80), tobb: talalatok.length > 80, ossz: talalatok.length, q: String(q) };
 }
 function pipelineAdat_(m) {
   const ss = SpreadsheetApp.openById(ELEMZES_TABLAZAT_ID);

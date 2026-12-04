@@ -117,6 +117,11 @@ async function ellenoriz(pg, hol) {
       await ellenoriz(sp, nev + ' / ' + f);
     }
   }
+  // Ügyfélkereső (admin)
+  { const uk = await oldal(b, 'ügyfélkereső', A, {}); await uk.goto('http://teszt.local/szb.html'); await uk.waitForTimeout(2000);
+    await uk.fill('#ugyfelKereso', 'ugyfel'); await uk.waitForTimeout(2000);
+    if (!(await uk.locator('.uk-t').count())) hiba('ügyfélkereső', 'nincs találat az ékezet nélküli „ugyfel” keresésre');
+    await ellenoriz(uk, 'munkatársak / ügyfélkereső'); }
   // Telefonparty
   const tp = await oldal(b, 'telefonparty', A);
   await tp.goto('http://teszt.local/telefonparty.html'); await tp.waitForTimeout(2500); await ellenoriz(tp, 'telefonparty');

@@ -221,6 +221,10 @@ var SZB_API = "https://script.google.com/macros/s/AKfycbz-b4P9aSq3he5q8enKIR3jfd
   .var-o[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); }
   .var-o:hover { border-color: var(--muted); }
   .jel-opt { display: flex; flex-wrap: wrap; gap: 8px; }
+  .uk-lista { display: grid; gap: 8px; }
+  .uk-t { display: grid; gap: 2px; text-align: left; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 10px 14px; color: var(--ink); font: inherit; cursor: pointer; }
+  .uk-t:hover { border-color: var(--accent); }
+  .uk-t span { color: var(--muted); font-size: .85rem; }
   /* közös kis elemek (vj-meta: a brigád nézet is használja) */
   .vj-fej { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-bottom: 14px; }
   .vj-fej .jobbra { margin-left: auto; display: flex; gap: 8px; flex-wrap: wrap; }
@@ -383,6 +387,7 @@ var SZB_API = "https://script.google.com/macros/s/AKfycbz-b4P9aSq3he5q8enKIR3jfd
       <p class="heti" id="heti">Betöltés…</p>
       <div class="heti-sav" aria-hidden="true"><i id="hetiSav" style="width:0"></i></div>
     </div>
+    <input class="mezo" type="search" id="ugyfelKereso" placeholder="🔎 Ügyfél keresése (név vagy telefon)" aria-label="Ügyfél keresése" style="padding:9px 12px;border-width:1px;margin-bottom:6px">
     <input class="mezo" type="search" id="kereso" placeholder="Munkatárs keresése" aria-label="Munkatárs keresése" style="padding:9px 12px;border-width:1px">
     <div id="ertesitesek" class="ertesitesek" hidden></div>
     <nav id="lista" aria-label="Munkatársak"></nav>
@@ -676,6 +681,41 @@ var SZB_API = "https://script.google.com/macros/s/AKfycbz-b4P9aSq3he5q8enKIR3jfd
   }
 
   /* ---------- brigádok és vizsgáztatás (admin + vezetők) ---------- */
+  /* ---------- ügyfélkereső: minden olyan munkatárs ügyfelei között, akiét a felhasználó látja ---------- */
+  var UK = { q: "", d: null, tolt: false, hiba: "", idoz: null, sorsz: 0 };
+  $("ugyfelKereso").addEventListener("input", function () {
+    var q = this.value.trim(); clearTimeout(UK.idoz);
+    if (q.length < 2) { if (S.nezet === "ugyfel") { UK.q = q; UK.d = null; rajzolUgyfelKereso(); } return; }
+    UK.idoz = setTimeout(function () { ukKeres(q); }, 350);
+  });
+  $("ugyfelKereso").addEventListener("keydown", function (e) { if (e.key === "Enter") { clearTimeout(UK.idoz); var q = this.value.trim(); if (q.length >= 2) ukKeres(q); } });
+  function ukKeres(q) {
+    UK.q = q; UK.tolt = true; UK.hiba = ""; var sorsz = ++UK.sorsz;
+    S.nezet = "ugyfel"; S.sel = null; $("app").classList.add("reszletben"); rajzolLista(); rajzolUgyfelKereso();
+    api("ugyfelKereses", { q: q }).then(function (d) { if (sorsz !== UK.sorsz) return; UK.d = d; })
+      .catch(function (e) { if (sorsz === UK.sorsz) UK.hiba = e.message; })
+      .then(function () { if (sorsz !== UK.sorsz) return; UK.tolt = false; if (S.nezet === "ugyfel") rajzolUgyfelKereso(); });
+  }
+  function rajzolUgyfelKereso() {
+    var h = '<div class="lap"><button class="vissza" id="vissza" type="button">← Munkatársak</button><div class="fej"><div><h2>🔎 Ügyfélkereső</h2><p>Keresés: <b>' + esc(UK.q || "–") + "</b>" +
+      (UK.d && !UK.tolt ? " · " + UK.d.ossz + " találat" + (UK.d.tobb ? " (az első 80 látszik)" : "") : "") + "</p></div></div>";
+    if (UK.tolt) h += '<p class="heti">Keresés… (az első keresés pár másodpercig is eltarthat)</p>';
+    else if (UK.hiba) h += '<p class="hiba">' + esc(UK.hiba) + "</p>";
+    else if (!UK.d || UK.q.length < 2) h += '<p class="heti">Írj be legalább 2 betűt (név) vagy 4 számjegyet (telefonszám).</p>';
+    else if (!UK.d.talalatok.length) h += '<p class="heti">Nincs ilyen ügyfél.</p>';
+    else h += '<div class="uk-lista">' + UK.d.talalatok.map(function (t) {
+      return '<button type="button" class="uk-t" data-uk-mt="' + esc(t.munkatars_id) + '" data-uk-ugyfel="' + esc(t.ugyfel) + '"><b>' + esc(t.ugyfel) + "</b><span>" + esc(t.munkatars) + (t.tipus ? " · " + esc(t.tipus) : "") + (t.datum ? " · " + esc(t.datum) : "") + "</span></button>";
+    }).join("") + "</div>";
+    h += "</div>";
+    $("reszlet").innerHTML = h;
+    $("vissza").onclick = function () { S.nezet = "mt"; $("app").classList.remove("reszletben"); rajzolLista(); rajzolReszletVaz(); };
+    $("reszlet").querySelectorAll("[data-uk-mt]").forEach(function (b) { b.onclick = function () {
+      var id = b.dataset.ukMt, sajat = !!(S.sajat && S.sajat.id === id);
+      if (!sajat && !S.mt.some(function (m) { return m.id === id; })) { toast("Ez a munkatárs nincs a listádban."); return; }
+      S.ful = "pipeline"; lsSet("szb_ful", "pipeline"); P.keres = b.dataset.ukUgyfel || ""; P.allapot = "mind"; P.idoszak = "osszes"; P.mutat = 30;
+      S.sel = null; valaszt(id, sajat);
+    }; });
+  }
   function vzLat() { return !!S.en && ["admin", "vezeto", "megfigyelo"].indexOf(S.en.szerep) > -1; }
   function vzIr() { return !!S.en && (S.en.szerep === "admin" || S.en.szerep === "vezeto"); }
   var VZ = { d: null, hiba: "", tolt: false, ful: lsGet("szb_vz_ful") || "brigad", brSzerk: null, szuro: "" };
