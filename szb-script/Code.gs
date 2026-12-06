@@ -1848,7 +1848,8 @@ function feladatEmlekezteto() {
 
 /**
  * A BL által rögzített (a „Felber” nevű felhasználók – vagy a FELADAT_EMLEKEZTETO_SZERZOK script-tulajdonságban felsorolt e-mailek – által
- * felvett), még nyitott, határidős feladatokról a határidő előtt 2 nappal reggel 8-tól e-mailt küld a munkatársnak. Feladatonként egyszer.
+ * felvett), még nyitott, határidős feladatokról a határidő előtt 2 nappal reggel 8-tól e-mailt küld a munkatársnak.
+ * Munkatársanként egy összevont levél az összes esedékes feladattal; feladatonként csak egyszer.
  */
 function feladatEmlekezteto_() {
   const fh = sorok_('Felhasználók').filter(function (u) { return u.aktiv !== 'nem'; });
@@ -1857,7 +1858,8 @@ function feladatEmlekezteto_() {
   if (kezi.length) kezi.forEach(function (e) { szerzok[e] = true; });
   else fh.forEach(function (u) { if (/^felber\b/.test(nevNorm_(u.nev))) szerzok[emailNorm_(u.email)] = true; });
   const mtNev = {}; sorok_('Munkatársak').forEach(function (m) { mtNev[m.id] = m.nev; });
-  const most = new Date(), eredmeny = { elkuldve: 0, kihagyva: 0 };
+  const most = new Date(), eredmeny = { elkuldve: 0, level: 0, kihagyva: 0 }, cimzettek = {};
+  // 1) összegyűjtjük címzettenként az esedékes feladatokat
   sorok_('Feladatok').forEach(function (f) {
     if (f.kesz === 'igen' || f.emlekezteto || !szerzok[emailNorm_(f.szerzo)]) return;
     const d = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(f.hatarido || '')); if (!d) return;
@@ -1868,19 +1870,28 @@ function feladatEmlekezteto_() {
     const cimzett = fh.filter(function (u) { return u.munkatars_id === f.munkatars_id && u.email; })[0] ||
       fh.filter(function (u) { return u.email && mtNev[f.munkatars_id] && nevNorm_(u.nev) === nevNorm_(mtNev[f.munkatars_id]); })[0];
     if (!cimzett) { eredmeny.kihagyva++; return; }
-    const nev = (mtNev[f.munkatars_id] || cimzett.nev || '').split(' ').slice(-1)[0];
-    const datum = Utilities.formatDate(hatarnap, Session.getScriptTimeZone(), 'yyyy. MM. dd.');
-    function e(s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+    const c = cimzettek[cimzett.email] || (cimzettek[cimzett.email] = { email: cimzett.email, nev: (mtNev[f.munkatars_id] || cimzett.nev || '').split(' ').slice(-1)[0], tetelek: [] });
+    c.tetelek.push({ f: f, hatarnap: hatarnap });
+  });
+  // 2) címzettenként EGY összevont levél, benne az összes esedékes feladattal
+  function e(s) { return String(s).replace(/[&<>"]/g, function (ch) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]; }); }
+  function datum(d) { return Utilities.formatDate(d, Session.getScriptTimeZone(), 'yyyy. MM. dd.'); }
+  Object.keys(cimzettek).forEach(function (k) {
+    const c = cimzettek[k]; c.tetelek.sort(function (a, b) { return a.hatarnap - b.hatarnap; });
+    const egy = c.tetelek.length === 1, elso = datum(c.tetelek[0].hatarnap);
+    const lista = c.tetelek.map(function (x) {
+      return '<li style="margin:6px 0"><b>' + e(datum(x.hatarnap)) + '</b> – ' + e(x.f.szoveg).replace(/\n/g, '<br>') + '</li>';
+    }).join('');
     MailApp.sendEmail({
-      to: cimzett.email,
+      to: c.email,
       name: 'Felber BL',
-      subject: 'Emlékeztető: feladat – határidő ' + datum,
-      htmlBody: '<p>Szia ' + e(nev) + '!</p><p>Emlékeztetőül: ezt a feladatot kaptad, a határideje <b>' + e(datum) + '</b>:</p>' +
-        '<blockquote style="border-left:4px solid #B08326;margin:12px 0;padding:8px 14px;background:#f7f1e3">' + e(f.szoveg).replace(/\n/g, '<br>') + '</blockquote>' +
+      subject: egy ? 'Emlékeztető: feladat – határidő ' + elso : 'Emlékeztető: ' + c.tetelek.length + ' feladat – határidő ' + elso,
+      htmlBody: '<p>Szia ' + e(c.nev) + '!</p><p>Emlékeztetőül: ' + (egy ? 'ez a feladatod közeleg' : 'ezek a feladataid közelednek') + ':</p>' +
+        '<ul style="border-left:4px solid #B08326;margin:12px 0;padding:8px 14px 8px 30px;background:#f7f1e3">' + lista + '</ul>' +
         '<p>Ha kész, pipáld ki itt: <a href="https://felbercsapat.hu/szb.html">felbercsapat.hu – Teendők</a></p><p>Felber BL</p>'
     });
-    frissit_('Feladatok', f._sor, { emlekezteto: most_() });
-    eredmeny.elkuldve++;
+    c.tetelek.forEach(function (x) { frissit_('Feladatok', x.f._sor, { emlekezteto: most_() }); eredmeny.elkuldve++; });
+    eredmeny.level++;
   });
   return eredmeny;
 }
