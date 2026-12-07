@@ -1372,7 +1372,9 @@ function adatok_(en) {
   function tisztit(x) { const o = {}; Object.keys(x).forEach(function (k) { if (k !== '_sor') o[k] = x[k]; }); return o; }
   // A munkatárs a róla írt SZB jegyzeteket nem látja, csak a feladatait.
   const jegyzetek = en.szerep === 'munkatars' ? [] : sorok_('Jegyzetek').filter(function (j) { return ids[j.munkatars_id]; }).map(tisztit);
-  const feladatok = sorok_('Feladatok').filter(function (f) { return ids[f.munkatars_id]; }).map(tisztit);
+  // a vezető a saját feladatait is látja (amit neki adtak), a róla szóló SZB jegyzeteket nem
+  const sajatFid = en.szerep === 'vezeto' ? sajatId_(en) : '';
+  const feladatok = sorok_('Feladatok').filter(function (f) { return ids[f.munkatars_id] || (sajatFid && f.munkatars_id === sajatFid); }).map(tisztit);
   const kell = {}, nevek = {};
   jegyzetek.concat(feladatok).forEach(function (x) { if (x.szerzo) kell[x.szerzo] = true; });
   sorok_('Felhasználók').forEach(function (f) { if (kell[f.email]) nevek[f.email] = f.nev || ''; });
@@ -1500,7 +1502,7 @@ function feladatMent_(en, k) {
 function feladatAllit_(en, id, kesz) {
   const f = sorok_('Feladatok').filter(function (x) { return x.id === id; })[0];
   if (!f) hiba_('A feladat már nem létezik.');
-  kell_(en, f.munkatars_id);
+  if (!(en.szerep === 'vezeto' && f.munkatars_id === sajatId_(en))) kell_(en, f.munkatars_id);   // a vezető a saját feladatát is kipipálhatja
   frissit_('Feladatok', f._sor, { kesz: kesz ? 'igen' : '', kesz_ido: kesz ? most_() : '' });
   return { ok: true };
 }

@@ -609,11 +609,14 @@ var SZB_API = "https://script.google.com/macros/s/AKfycbz-b4P9aSq3he5q8enKIR3jfd
     if (S.ful === "vj") S.ful = "pipeline";   // a vezetőjelölti rész a főoldalra költözött
     if (m.csakSzb) S.ful = "szb";   // felettesként csak a Kontroll SZB-je látszik
     if (S.sajatMod) {
-      var vp = vezetoPoz(m), sf = vp && S.ful === "csapat" ? "csapat" : "pipeline";
+      var vp = vezetoPoz(m), sf = vp && S.ful === "csapat" ? "csapat" : S.ful === "teendo" ? "teendo" : "pipeline";
+      var nyF = feladatai(m.id).filter(function (f) { return f.kesz !== "igen"; }).length;
       main.innerHTML = '<div class="lap"><button class="vissza" id="vissza" type="button">← Munkatársak</button>' +
-        '<div class="fej"><div><h2>' + esc(m.nev) + '</h2><p>Saját oldal – a saját ügyfeleid' + (vp ? " és csapatépítésed" : "") + "</p></div></div>" +
-        (vp ? '<div class="fulek" role="tablist" aria-label="Saját menü"><button type="button" role="tab" data-ful="pipeline" aria-selected="' + (sf === "pipeline") + '"><span aria-hidden="true">📈</span>Ügyfeleim</button>' +
-          '<button type="button" role="tab" data-ful="csapat" aria-selected="' + (sf === "csapat") + '"><span aria-hidden="true">🤝</span>Csapatépítés</button></div>' : "") +
+        '<div class="fej"><div><h2>' + esc(m.nev) + '</h2><p>Saját oldal – a saját ügyfeleid, teendőid' + (vp ? " és csapatépítésed" : "") + "</p></div></div>" +
+        '<div class="fulek" role="tablist" aria-label="Saját menü"><button type="button" role="tab" data-ful="pipeline" aria-selected="' + (sf === "pipeline") + '"><span aria-hidden="true">📈</span>Ügyfeleim</button>' +
+          '<button type="button" role="tab" data-ful="teendo" aria-selected="' + (sf === "teendo") + '"><span aria-hidden="true">📝</span>Teendők' + (nyF ? " (" + nyF + ")" : "") + "</button>" +
+          (vp ? '<button type="button" role="tab" data-ful="csapat" aria-selected="' + (sf === "csapat") + '"><span aria-hidden="true">🤝</span>Csapatépítés</button>' : "") + "</div>" +
+        '<div id="fulTeendo" class="ful"' + (sf === "teendo" ? "" : " hidden") + '><section><h3>Teendőid – amiket a vezetőd rögzített neked</h3><div id="feladatLista"></div></section></div>' +
         '<div id="fulPipeline" class="ful"' + (sf === "pipeline" ? "" : " hidden") + '><section><div id="pipe" class="pipe"><p class="ures">Ügyfelek betöltése…</p></div></section></div>' +
         '<div id="fulCsapat" class="ful"' + (sf === "csapat" ? "" : " hidden") + '><div id="csapatEpites"></div></div></div>';
       $("vissza").onclick = function () { $("app").classList.remove("reszletben"); S.sel = null; S.sajatMod = false; rajzolLista(); };
@@ -622,10 +625,10 @@ var SZB_API = "https://script.google.com/macros/s/AKfycbz-b4P9aSq3he5q8enKIR3jfd
         var b = e.target.closest("[data-ful]"); if (!b) return;
         S.ful = b.dataset.ful; lsSet("szb_ful", S.ful);
         this.querySelectorAll("[data-ful]").forEach(function (x) { x.setAttribute("aria-selected", String(x === b)); });
-        $("fulPipeline").hidden = S.ful !== "pipeline"; $("fulCsapat").hidden = S.ful !== "csapat";
-        if (S.ful === "pipeline") pipeBetolt(m.id); else rajzolPrezik(m.id);
+        $("fulPipeline").hidden = S.ful !== "pipeline"; $("fulCsapat").hidden = S.ful !== "csapat"; $("fulTeendo").hidden = S.ful !== "teendo";
+        if (S.ful === "teendo") rajzolFeladatok(); else if (S.ful === "pipeline") pipeBetolt(m.id); else rajzolPrezik(m.id);
       });
-      if (sf === "pipeline") pipeBetolt(m.id); else rajzolPrezik(m.id);
+      if (sf === "teendo") rajzolFeladatok(); else if (sf === "pipeline") pipeBetolt(m.id); else rajzolPrezik(m.id);
       return;
     }
     var vazlat = lsGet("szb_vazlat_" + m.id);
@@ -1161,12 +1164,12 @@ var SZB_API = "https://script.google.com/macros/s/AKfycbz-b4P9aSq3he5q8enKIR3jfd
       var k = f.kesz === "igen", h = "";
       if (f.hatarido) { var n = napKul(f.hatarido); h = '<span class="hi' + (!k && n < 0 ? " lejart" : !k && n === 0 ? " ma" : "") + '">Határidő: ' + esc(rovid(f.hatarido)) + (k ? "" : n < 0 ? " · lejárt" : n === 0 ? " · ma" : n === 1 ? " · holnap" : "") + "</span>"; }
       else if (k && f.kesz_ido) h = '<span class="hi">Kész: ' + esc(ido(f.kesz_ido)) + "</span>";
-      var torolheto = admin() || (S.en && S.en.szerep === "vezeto") || (S.en && f.szerzo === S.en.email);
+      var torolheto = S.sajatMod ? !!(S.en && f.szerzo === S.en.email) : (admin() || (S.en && S.en.szerep === "vezeto") || (S.en && f.szerzo === S.en.email));
       return '<li class="' + (k ? "kesz" : "") + '" data-id="' + esc(f.id) + '"><input type="checkbox" id="f-' + esc(f.id) + '" data-f="' + esc(f.id) + '"' + (k ? " checked" : "") + ' aria-label="Kész">' +
         '<label for="f-' + esc(f.id) + '"><span class="fsz">' + esc(f.szoveg) + "</span>" + h + '<span class="hi">Felvéve: ' + esc(ido(f.letrehozva)) + (f.szerzo ? " · " + esc(szerzoNev(f.szerzo)) : "") + "</span></label>" +
         (torolheto ? '<button class="link" data-a="fTorol" aria-label="Feladat törlése">Törlés</button>' : "<span></span>") + "</li>";
     }
-    el.innerHTML = (nyitott.length ? '<ul class="feladatok">' + nyitott.map(li).join("") + "</ul>" : '<p class="ures" style="margin-top:12px">Nincs nyitott feladat. Amiben az SZB-n megállapodtatok, írd be fent.</p>') +
+    el.innerHTML = (nyitott.length ? '<ul class="feladatok">' + nyitott.map(li).join("") + "</ul>" : '<p class="ures" style="margin-top:12px">' + (S.sajatMod ? "Nincs nyitott teendőd." : "Nincs nyitott feladat. Amiben az SZB-n megállapodtatok, írd be fent.") + "</p>") +
       (keszek.length ? '<details class="keszek"' + (S.kesz ? " open" : "") + '><summary>Elvégzett feladatok (' + keszek.length + ')</summary><ul class="feladatok">' + keszek.map(li).join("") + "</ul></details>" : "");
     var d = el.querySelector("details"); if (d) d.addEventListener("toggle", function () { S.kesz = d.open; });
   }
