@@ -50,7 +50,7 @@ var SZB_API = "https://script.google.com/macros/s/AKfycbz-b4P9aSq3he5q8enKIR3jfd
   .heti-sav i { display: block; height: 100%; background: var(--accent); border-radius: 99px; transition: width .4s; }
   nav { display: flex; flex-direction: column; gap: 14px; }
   .csapat h2 { margin: 0 0 4px; font-size: .72rem; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); font-weight: 700; }
-  .mt { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; gap: 8px; align-items: center; width: 100%; text-align: left; border: 0; background: transparent; padding: 8px; border-radius: 10px; cursor: pointer; }
+  .mt { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: center; width: 100%; text-align: left; border: 0; background: transparent; padding: 8px; border-radius: 10px; cursor: pointer; }
   .mt:hover { background: var(--panel2); }
   .mt[aria-current="true"] { background: var(--accent-soft); }
   .pont { width: 18px; height: 18px; border-radius: 50%; border: 2px solid var(--line); display: grid; place-items: center; font-size: .7rem; color: var(--accent-ink); }
@@ -575,13 +575,13 @@ var SZB_API = "https://script.google.com/macros/s/AKfycbz-b4P9aSq3he5q8enKIR3jfd
       var c = m.csapat || "Egyéb"; if (!csop[c]) { csop[c] = []; sor.push(c); } csop[c].push(m);
     });
     $("csapatok").innerHTML = Object.keys(S.mt.reduce(function (o, m) { if (m.csapat) o[m.csapat] = 1; return o; }, {})).map(function (c) { return '<option value="' + esc(c) + '">'; }).join("");
-    var sajatGomb = S.sajat ? '<div class="csapat"><h2>Saját</h2><button class="mt" data-sajat="1" data-id="' + esc(S.sajat.id) + '" aria-current="' + (S.sajatMod && S.nezet === "mt") + '"><span class="pont ok" aria-hidden="true">📈</span><span><b>' + esc(S.sajat.nev) + '</b><small>Saját ügyfeleim</small></span><span></span></button></div>' : "";
+    var sajatGomb = S.sajat ? '<div class="csapat"><h2>Saját</h2><button class="mt" data-sajat="1" data-id="' + esc(S.sajat.id) + '" aria-current="' + (S.sajatMod && S.nezet === "mt") + '"><span><b>' + esc(S.sajat.nev) + '</b><small>Saját ügyfeleim</small></span><span></span></button></div>' : "";
     if (!S.mt.length && sajatGomb) { $("lista").innerHTML = sajatGomb; return; }
     if (!S.mt.length) { $("lista").innerHTML = '<p class="ures">' + (admin() ? "Vedd fel a munkatársakat lent a „+ Munkatárs hozzáadása” vagy a „Felhasználók kezelése” résznél." : "A vezetőd még nem rendelt hozzád munkatársi lapot.") + "</p>"; return; }
     $("lista").innerHTML = sajatGomb + sor.map(function (c) {
       return '<div class="csapat"><h2>' + esc(c) + "</h2>" + csop[c].map(function (m) {
         var u = utolsoSZB(m.id), ok = eHeten(u), ny = feladatai(m.id).filter(function (f) { return f.kesz !== "igen"; }).length;
-        return '<button class="mt" data-id="' + esc(m.id) + '" aria-current="' + (m.id === S.sel && S.nezet === "mt") + '"><span class="pont' + (ok ? " ok" : "") + '" aria-label="' + (ok ? "E heti SZB megvolt" : "E heti SZB még nincs meg") + '">' + (ok ? "✓" : "") + "</span>" +
+        return '<button class="mt" data-id="' + esc(m.id) + '" aria-current="' + (m.id === S.sel && S.nezet === "mt") + '">' +
           "<span><b>" + esc(m.nev) + "</b><small>" + (mtars() ? (ny ? ny + " nyitott teendő" : "Nincs nyitott teendő") : u ? "Utolsó SZB: " + rovid(u) : "Még nem volt SZB") + "</small></span>" + (ny ? '<span class="db" title="Nyitott feladatok">' + ny + "</span>" : "<span></span>") + "</button>";
       }).join("") + "</div>";
     }).join("");
