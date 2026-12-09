@@ -272,6 +272,18 @@ var API = "";
   .bd-fej-szam, .bd-ered { display: flex; gap: 24px; }
   .bd-fej-szam b, .bd-ered b { display: block; font-size: 1.4rem; font-variant-numeric: tabular-nums; }
   .bd-fej-szam span, .bd-ered span { color: var(--muted); font-size: .8rem; }
+  .bd-pontok { display: grid; gap: 6px; min-height: 8px; }
+  .bd-pont { display: grid; grid-template-columns: 16px minmax(0, 1fr) auto auto; align-items: center; gap: 4px; }
+  .bd-pont.huz { opacity: .4; }
+  .bd-pont .bd-pipa { width: 100%; box-sizing: border-box; }
+  .bd-fogo { cursor: grab; color: var(--muted); font-size: .9rem; user-select: none; text-align: center; }
+  .bd-pm { background: transparent; border: 0; color: var(--muted); cursor: pointer; padding: 4px 6px; border-radius: 6px; opacity: 0; transition: opacity .15s; }
+  .bd-pont:hover .bd-pm, .bd-pm:focus { opacity: 1; }
+  .bd-pm:hover { color: var(--ink); background: rgba(255,255,255,.06); }
+  @media (hover: none) { .bd-pm { opacity: 1; } }
+  .bd-hely { height: 38px; border: 2px dashed var(--accent); border-radius: 10px; }
+  .bd-uj-pont { background: transparent; border: 0; color: var(--muted); text-align: left; padding: 6px 4px; cursor: pointer; font: inherit; font-weight: 600; font-size: .9rem; }
+  .bd-uj-pont:hover { color: var(--ink); }
   .bd-szb { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 14px; }
   .bd-szak { display: grid; gap: 6px; align-content: start; }
   .bd-szak.kesz { box-shadow: inset 0 0 0 2px var(--accent); }
@@ -1528,7 +1540,12 @@ var GOOGLE_CLIENT_ID = "999225694231-2mss6tomkc726fute26bc5krj9l94qb4.apps.googl
       h += '<div class="bd-szb">' + a.szb.map(function (x, si) {
         var k = x.t.filter(function (t) { return t.k; }).length;
         return '<section class="card bd-szak' + (k === x.t.length && k ? " kesz" : "") + '"><div class="bd-szak-fej"><h3>' + esc(x.cim) + '</h3><span data-bd-db="' + si + '">' + k + " / " + x.t.length + "</span></div>" +
-          x.t.map(function (t, ti) { return bdPipa("s." + si + "." + ti, t.k, t.n); }).join("") +
+          '<div class="bd-pontok" data-bd-drop="' + si + '">' + x.t.map(function (t, ti) {
+            if (BD.olvaso) return bdPipa("s." + si + "." + ti, t.k, t.n);
+            return '<div class="bd-pont" draggable="true" data-bd-pont="' + si + "." + ti + '"><span class="bd-fogo" title="Húzd át másik SZB-be vagy más helyre" aria-hidden="true">⠿</span>' + bdPipa("s." + si + "." + ti, t.k, t.n) +
+              '<button type="button" class="bd-pm" data-bd-atir="' + si + "." + ti + '" title="Átírás" aria-label="Átírás">✎</button><button type="button" class="bd-pm" data-bd-pont-torol="' + si + "." + ti + '" title="Törlés" aria-label="Törlés">✕</button></div>';
+          }).join("") + "</div>" +
+          (BD.olvaso ? "" : '<button type="button" class="bd-uj-pont" data-bd-uj-pont="' + si + '">+ Új pont</button>') +
           '<label class="bd-l">Jegyzet' + bdTa("s." + si + ".jegyzet", x.jegyzet) + "</label>" + (x.tr ? '<label class="bd-l">Tréning' + bdTa("s." + si + ".trening", x.trening) + "</label>" : "") + "</section>";
       }).join("") + "</div>";
     } else if (BD.ful === "elemzes") {
@@ -1617,6 +1634,39 @@ var GOOGLE_CLIENT_ID = "999225694231-2mss6tomkc726fute26bc5krj9l94qb4.apps.googl
     };
     var b = bdAkt(); if (!b) return;
     if (BD.olvaso) { app.querySelectorAll("[data-bd], [data-bd-pipa], #bdUjElem, [data-bd-elem-torol], #bdTorol").forEach(function (el) { el.disabled = true; if (el.id === "bdUjElem" || el.id === "bdTorol" || el.dataset.bdElemTorol != null) el.style.display = "none"; }); return; }
+    // SZB pontok: áthúzás (másik SZB-be is), átírás, törlés, új pont
+    function pontKulcs(s0) { var x = s0.split("."); return [+x[0], +x[1]]; }
+    function ujrarajzol() { var sy = window.scrollY; rajzol(); window.scrollTo(0, sy); bdMent(true); }
+    app.querySelectorAll("[data-bd-atir]").forEach(function (el) { el.onclick = function () {
+      var k = pontKulcs(el.dataset.bdAtir), t = b.adat.szb[k[0]].t[k[1]], uj = prompt("A pont szövege:", t.n);
+      if (uj == null || !uj.trim() || uj.trim() === t.n) return; t.n = uj.trim(); ujrarajzol();
+    }; });
+    app.querySelectorAll("[data-bd-pont-torol]").forEach(function (el) { el.onclick = function () {
+      var k = pontKulcs(el.dataset.bdPontTorol), t = b.adat.szb[k[0]].t[k[1]];
+      if (!confirm("Törlöd ezt a pontot: „" + t.n + "”?")) return; b.adat.szb[k[0]].t.splice(k[1], 1); ujrarajzol();
+    }; });
+    app.querySelectorAll("[data-bd-uj-pont]").forEach(function (el) { el.onclick = function () {
+      var uj = prompt("Új pont szövege:"); if (!uj || !uj.trim()) return; b.adat.szb[+el.dataset.bdUjPont].t.push({ n: uj.trim(), k: false }); ujrarajzol();
+    }; });
+    var huzott = null;
+    app.querySelectorAll("[data-bd-pont]").forEach(function (el) {
+      el.ondragstart = function (e) { huzott = pontKulcs(el.dataset.bdPont); el.classList.add("huz"); try { e.dataTransfer.setData("text/plain", el.dataset.bdPont); e.dataTransfer.effectAllowed = "move"; } catch (x) {} };
+      el.ondragend = function () { el.classList.remove("huz"); app.querySelectorAll(".bd-hely").forEach(function (h) { h.remove(); }); };
+    });
+    app.querySelectorAll("[data-bd-drop]").forEach(function (zona) {
+      function elott(y) { var o = null; zona.querySelectorAll(".bd-pont:not(.huz)").forEach(function (p0) { var r = p0.getBoundingClientRect(); if (!o && y < r.top + r.height / 2) o = p0; }); return o; }
+      zona.ondragover = function (e) { if (!huzott) return; e.preventDefault(); var h = app.querySelector(".bd-hely") || (function () { var d = document.createElement("div"); d.className = "bd-hely"; return d; })(); var o = elott(e.clientY); if (o) zona.insertBefore(h, o); else zona.appendChild(h); };
+      zona.ondrop = function (e) {
+        e.preventDefault(); if (!huzott) return;
+        var o = elott(e.clientY), cel = +zona.dataset.bdDrop, honnan = huzott; huzott = null;
+        var elem = b.adat.szb[honnan[0]].t[honnan[1]], celLista = b.adat.szb[cel].t;
+        var celIdx = o ? pontKulcs(o.dataset.bdPont)[1] : celLista.length;
+        b.adat.szb[honnan[0]].t.splice(honnan[1], 1);
+        if (honnan[0] === cel && honnan[1] < celIdx) celIdx--;
+        celLista.splice(celIdx, 0, elem);
+        ujrarajzol();
+      };
+    });
     app.querySelectorAll("[data-bd-pipa]").forEach(function (el) { el.onclick = function () {
       var k = el.dataset.bdPipa, on = !bdErtek(b.adat, k); bdBeallit(b.adat, k, on);
       el.classList.toggle("ok", on); el.setAttribute("aria-pressed", String(on)); el.querySelector("i").textContent = on ? "✓" : "";
