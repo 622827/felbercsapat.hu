@@ -947,6 +947,10 @@ var GOOGLE_CLIENT_ID = "999225694231-2mss6tomkc726fute26bc5krj9l94qb4.apps.googl
     var ae = document.activeElement;
     if (S.nezet === "vjelolt" && ae && ae.closest && ae.closest(".vje") && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName)) return;
     var d = S.data, rh = rekordHonap(d);
+    // „Meglepetés” időszak: az Év végi rekord és az Eredményjelző csak adminnak és megfigyelőnek látszik
+    var rejt = eredmenyRejtve(); if (rejt) rh = null;
+    var vanPl = !rejt;
+    if (meglepetesIdo() && !PL.adat && !PL.betolt) plLetolt();
     // A negyedéves nézet megszűnt: aki azt nézte utoljára, a rekordot (ha nincs, a havit) kapja.
     // A negyedéves és a sima havi nézet megszűnt: helyettük a rekord (ha van) vagy a Havi teljesítmények nyílik.
     if ((!MR.kert || MR.lista === null) && !MR.betolt) { MR.kert = true; meresLetolt(); }
@@ -958,11 +962,11 @@ var GOOGLE_CLIENT_ID = "999225694231-2mss6tomkc726fute26bc5krj9l94qb4.apps.googl
     var vanVje = !!(VJE.jog || BE.admin);   // adminnak mindig látszik; ha a szerver még régi, a fülön kiírjuk
     var vanVz = !!VZ.jog;
     var vanBd = !!BD.jog;
-    var nezet = S.nezet === "pipeline" || S.nezet === "csapatfa" || (S.nezet === "rekord" && rh) || (S.nezet === "meres" && vanMeres) || (S.nezet === "bedolgozas" && vanBd) || (S.nezet === "vezetoi" && vanVz) || (S.nezet === "vjelolt" && vanVje) ? S.nezet : (rh ? "rekord" : "pipeline");
+    var nezet = (S.nezet === "pipeline" && vanPl) || S.nezet === "csapatfa" || (S.nezet === "rekord" && rh) || (S.nezet === "meres" && vanMeres) || (S.nezet === "bedolgozas" && vanBd) || (S.nezet === "vezetoi" && vanVz) || (S.nezet === "vjelolt" && vanVje) ? S.nezet : (rh ? "rekord" : vanPl ? "pipeline" : "csapatfa");
     controls.innerHTML =
       '<div class="tabs" role="tablist" aria-label="Nézet">' +
         (rh ? '<button role="tab" data-n="rekord" aria-selected="' + (nezet === "rekord") + '">🏆 Év végi rekord</button>' : "") +
-        '<button role="tab" data-n="pipeline" aria-selected="' + (nezet === "pipeline") + '">📈 Eredményjelző</button>' +
+        (vanPl ? '<button role="tab" data-n="pipeline" aria-selected="' + (nezet === "pipeline") + '">📈 Eredményjelző</button>' : "") +
         (vanMeres ? '<button role="tab" data-n="meres" aria-selected="' + (nezet === "meres") + '">📏 Fiókvezetői mérés</button>' : "") +
         (vanBd ? '<button role="tab" data-n="bedolgozas" aria-selected="' + (nezet === "bedolgozas") + '">🧩 Bedolgozás</button>' : "") +
         '<button role="tab" data-n="csapatfa" aria-selected="' + (nezet === "csapatfa") + '">🌳 Csapatfa</button>' +
@@ -2160,6 +2164,10 @@ var GOOGLE_CLIENT_ID = "999225694231-2mss6tomkc726fute26bc5krj9l94qb4.apps.googl
   function ymd(x) { return x.getFullYear() + "-" + String(x.getMonth() + 1).padStart(2, "0") + "-" + String(x.getDate()).padStart(2, "0"); }
   function pDatum(v) { var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(v || ""); return m ? new Date(+m[1], +m[2] - 1, +m[3]) : null; }
   function szbToken() { try { return localStorage.getItem("szb_token") || ""; } catch (e) { return ""; } }
+  /* Meglepetés időszak (dec. 15. 0:00 – dec. 20. 24:00): az év végi rekord és az eredményjelző csak adminnak és megfigyelőnek látszik. */
+  var MEGLEPETES = { tol: new Date(2026, 11, 15), ig: new Date(2026, 11, 21) };
+  function meglepetesIdo() { var m = new Date(); return m >= MEGLEPETES.tol && m < MEGLEPETES.ig; }
+  function eredmenyRejtve() { return meglepetesIdo() && !(PL.adat && PL.adat.mindent && !PL.adat.rejtve); }
   function plLetolt(ujra, friss) {
     // ha épp fut egy (háttér)betöltés, a kért friss betöltés nem veszik el: utána lefut
     if (PL.betolt) { if (friss) PL.kellFriss = true; return PL.prom; }
@@ -2168,13 +2176,13 @@ var GOOGLE_CLIENT_ID = "999225694231-2mss6tomkc726fute26bc5krj9l94qb4.apps.googl
     function kesz() {
       PL.betolt = false;
       if (PL.kellFriss) { PL.kellFriss = false; return plLetolt(false, true); }
-      if ((S.nezet === "pipeline" || S.nezet === "rekord") && S.data && !PL.celSzerk && !PL.korrSzerk) rajzol();
+      if (((S.nezet === "pipeline" || S.nezet === "rekord") || PL.valtott) && S.data && !PL.celSzerk && !PL.korrSzerk) { PL.valtott = false; rajzol(); }
       else { var g = document.getElementById("frissit"); if (g) { g.disabled = false; g.textContent = "↻ Frissítés"; } }
     }
     return PL.prom = fetch(SZB_API, { method: "POST", body: JSON.stringify({ muvelet: "pipelineOsszesito", token: szbToken(), friss: !!friss }) }).then(function (r) { return r.json(); }).then(function (d) {
       if (d && d.kod === "auth" && !ujra) return FBR.szbBelep().then(function (ok) { PL.betolt = false; if (ok) return plLetolt(true, friss); PL.hiba = "Az elemzés összegző megtekintéséhez lépj ki, majd lépj be újra."; kesz(); });
       if (!d || d.hiba) { if (!PL.adat) PL.hiba = (d && d.hiba) || "Hibás válasz."; else PL.frissHiba = "⚠️ Nem sikerült frissíteni" + (d && d.hiba ? " (" + d.hiba + ")" : "") + " – próbáld újra."; }
-      else { PL.adat = d; PL.hiba = ""; PL.regi = false; S.frissitve = new Date(); try { localStorage.setItem("fbr_pl_v1", JSON.stringify(d)); } catch (e) {} }
+      else { var rejtElotte = eredmenyRejtve(); PL.adat = d; PL.hiba = ""; PL.regi = false; if (rejtElotte !== eredmenyRejtve()) PL.valtott = true; S.frissitve = new Date(); try { localStorage.setItem("fbr_pl_v1", JSON.stringify(d)); } catch (e) {} }
       kesz();
     }).catch(function () { if (PL.adat) PL.frissHiba = "⚠️ Nem sikerült frissíteni (hálózati hiba) – próbáld újra."; else PL.hiba = "Nem sikerült betölteni az elemzés összegző adatait."; kesz(); });
   }

@@ -835,12 +835,15 @@ function virtSorOlvas_(L, sor) {
  * Soronként: [dátum 'ÉÉÉÉ-HH-NN', TA időpont 0/1, ajánlás, munkatársi ajánlás, egység kilátás, TA megvalósult 0/1, megkötött ES, spec ES,
  *             típus: 'I' igényfelmérés (vagy üres) | 'S' szerviz | 'P' specialista időpont].
  */
+/** Meglepetés időszak (dec. 15. – dec. 20.): az összesített eredmények csak adminnak és megfigyelőnek. */
+function meglepetesIdo_() { const m = new Date(); return m >= new Date(2026, 11, 15) && m < new Date(2026, 11, 21); }
 function pipelineOsszesito_(en, friss) {
+  if (meglepetesIdo_() && !latMindent_(en)) return { rejtve: true, mindent: false, munkatarsak: [], celok: [], prezik: [], admin: false, ido: most_() };
   const munkatarsak = gyorsTar_('osz_v1', osszesitoAdat_, friss);
   const celok = sorok_('Célok').map(function (c) { return { munkatars_id: c.munkatars_id, honap: c.honap, cel: c.cel, vallalas: c.vallalas, korrekcio: c.korrekcio || '' }; });
   // Rögzített prezik (csapatépítés) – csak dátum és jelölések, az interjú időpontok nem
   const prezik = sorok_('Prezik').map(function (x) { return [x.munkatars_id, x.datum, x.jelolesek || '']; });
-  return { munkatarsak: munkatarsak.lista, celok: celok, prezik: prezik, admin: en.szerep === 'admin', ido: munkatarsak.ido };
+  return { munkatarsak: munkatarsak.lista, celok: celok, prezik: prezik, admin: en.szerep === 'admin', mindent: latMindent_(en), ido: munkatarsak.ido };
 }
 function osszesitoAdat_() {
   const mt = sorok_('Munkatársak').filter(function (m) { return m.aktiv !== 'nem'; });
