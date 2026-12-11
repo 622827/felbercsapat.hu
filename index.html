@@ -1572,10 +1572,11 @@ var GOOGLE_CLIENT_ID = "999225694231-2mss6tomkc726fute26bc5krj9l94qb4.apps.googl
     if (BD.admin || (BD.en && b.mentor_email === BD.en.email)) h += '<p style="text-align:right"><button type="button" class="kilep" id="bdTorol">Bedolgozás törlése</button></p>';
     return h;
   }
+  function bdElemId() { return "e" + Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
   function bdBeallit(a, kulcs, v) {
     var k = kulcs.split(".");
     if (k[0] === "s") { var sz = a.szb[+k[1]]; if (k[2] === "jegyzet" || k[2] === "trening") sz[k[2]] = v; else sz.t[+k[2]].k = v; }
-    else if (k[0] === "e") { var e = a.elemzesek[+k[1]]; if (k.length === 3) e[k[2]] = v; else if (k[2] === "check") { e.check = e.check || []; e.check[+k[3]] = v; } else { e[k[2]] = e[k[2]] || {}; e[k[2]][k[3]] = v; } }
+    else if (k[0] === "e") { var e = a.elemzesek[+k[1]]; if (!e.id) e.id = bdElemId(); if (k.length === 3) e[k[2]] = v; else if (k[2] === "check") { e.check = e.check || []; e.check[+k[3]] = v; } else { e[k[2]] = e[k[2]] || {}; e[k[2]][k[3]] = v; } }
     else if (k[0] === "r") { var r = a.ertekeles; if (k.length === 2) r[k[1]] = v; else { r[k[1]] = r[k[1]] || {}; r[k[1]][k[2]] = v; } }
   }
   function bdErtek(a, kulcs) {
@@ -1600,7 +1601,7 @@ var GOOGLE_CLIENT_ID = "999225694231-2mss6tomkc726fute26bc5krj9l94qb4.apps.googl
       fetch(SZB_API, { method: "POST", body: JSON.stringify({ muvelet: "bedolgozasMent", token: szbToken(), id: b.id, nev: b.nev, adat: b.adat }) }).then(function (r) { return r.json(); }).then(function (d) {
         if (sorsz !== BD.ment) return;   // közben újabb mentés indult
         if (!d || d.hiba) { bdAllapot("⚠️ Nem sikerült menteni: " + ((d && d.hiba) || "hiba") + " – próbáld újra."); return; }
-        BD.piszkos = false; bdAllapot("Mentve ✓ " + new Date().toLocaleTimeString("hu-HU", { hour: "2-digit", minute: "2-digit" }));
+        BD.piszkos = false; bdAllapot(d.figyelem ? "⚠️ " + d.figyelem : "Mentve ✓ " + new Date().toLocaleTimeString("hu-HU", { hour: "2-digit", minute: "2-digit" }));
         var helyi = {}; BD.lista.forEach(function (x) { helyi[x.id] = x; });
         BD.lista = bdSzur(d).map(function (x) { return x.id === b.id ? Object.assign(x, { adat: b.adat }) : x; });
         try { localStorage.setItem("fbr_bd_v1", JSON.stringify({ jog: true, admin: d.admin, mentorok: d.mentorok, lista: BD.lista })); } catch (e) {}
@@ -1674,7 +1675,7 @@ var GOOGLE_CLIENT_ID = "999225694231-2mss6tomkc726fute26bc5krj9l94qb4.apps.googl
     }; });
     app.querySelectorAll("[data-bd]").forEach(function (el) { el.oninput = function () { bdBeallit(b.adat, el.dataset.bd, el.value); if (/^r\./.test(el.dataset.bd)) bdFrissitSzamok(); bdMent(false); }; });
     app.querySelectorAll("details[data-bd-elem]").forEach(function (el) { el.ontoggle = function () { if (el.open) BD.nyitott = +el.dataset.bdElem; }; });
-    var ue = document.getElementById("bdUjElem"); if (ue) ue.onclick = function () { b.adat.elemzesek.push({ nev: "", ajanlasok: "", igenyek: "", alapJ: {}, temak: {}, temaJ: {}, check: [] }); BD.nyitott = b.adat.elemzesek.length - 1; rajzol(); bdMent(true); };
+    var ue = document.getElementById("bdUjElem"); if (ue) ue.onclick = function () { b.adat.elemzesek.push({ id: bdElemId(), nev: "", ajanlasok: "", igenyek: "", alapJ: {}, temak: {}, temaJ: {}, check: [] }); BD.nyitott = b.adat.elemzesek.length - 1; rajzol(); bdMent(true); };
     app.querySelectorAll("[data-bd-elem-torol]").forEach(function (el) { el.onclick = function () {
       var i = +el.dataset.bdElemTorol, e = b.adat.elemzesek[i]; if (!confirm("Törlöd ezt az elemzést" + (e && e.nev ? " (" + e.nev + ")" : "") + "?")) return;
       b.adat.elemzesek.splice(i, 1); rajzol(); bdMent(true); }; });
