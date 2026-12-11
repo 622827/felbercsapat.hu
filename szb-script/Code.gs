@@ -604,6 +604,70 @@ function bdDuplikaciokMind_() {
   mt.forEach(function (m) { try { bdDuplikaciok_(m, ss); } catch (e) { Logger.log('Duplikáció-ellenőrzés hiba (' + m.nev + '): ' + (e && e.message || e)); } });
 }
 
+/**
+ * Kézi próba (▶ Futtatás a szerkesztőben: bedolgozasProba): élesben végigpróbálja a közös elemzés → Ügyfeleim folyamatot
+ * egy kitalált betanulóval és ügyféllel, majd mindent visszatöröl. Az eredményt a Végrehajtási naplóba írja.
+ */
+function bedolgozasProba() {
+  const NEV = 'Próbabetanuló Teszt', UGYFEL = 'Próba Ügyfél Teszt', ki = [];
+  function ell(f, m) { ki.push((f ? '✅ ' : '❌ ') + m); }
+  const admin = sorok_('Felhasználók').filter(function (f) { return f.szerep === 'admin' && f.aktiv !== 'nem'; })[0];
+  if (!admin) throw new Error('Nincs admin felhasználó.');
+  const en = enAdat_(admin);
+  let bdId = '';
+  zarral_(function () {
+    try {
+      let l = bedolgozasMent_(en, { nev: NEV, adat: { szb: [], elemzesek: [], ertekeles: {} } });
+      bdId = (l.lista.filter(function (x) { return x.nev === NEV; })[0] || {}).id;
+      ell(!!bdId, 'próba-bedolgozás létrejött');
+      const adat = { szb: [], elemzesek: [{ id: 'proba1', nev: UGYFEL, ajanlasok: '2', igenyek: 'próba igény', temak: { lakas: true }, check: [true] }], ertekeles: {} };
+      l = bedolgozasMent_(en, { id: bdId, nev: NEV, adat: adat });
+      if (l.figyelem) ki.push('⚠️ ' + l.figyelem);
+      MEMO_ = {};
+      const m = sorok_('Munkatársak').filter(function (x) { return x.nev === NEV && x.aktiv !== 'nem'; })[0];
+      ell(!!m, 'a betanuló bekerült a Munkatársak közé');
+      if (!m) return;
+      const pl = pipelineAdat_(m), ui = pl.fejlec.findIndex(function (h) { return /ügyfél neve/i.test(h); });
+      const sajat = pl.sorok.filter(function (r) { return r[ui] === UGYFEL; });
+      ell(sajat.length === 1, 'az ügyfél megjelent az Ügyfeleim-ben (' + sajat.length + ' sor)');
+      // a munkatárs is felviszi ugyanazt → a vezetőé törlődjön
+      const ss = SpreadsheetApp.openById(ELEMZES_TABLAZAT_ID), L = elrendezes_(ss, m), sor = L.osszes.getLastRow() + 1;
+      L.osszes.getRange(sor, 1).setValue(new Date(Date.now() + 1000));
+      L.osszes.getRange(sor, L.oMunk + 1).setValue(NEV);
+      L.osszes.getRange(sor, L.oUgyfel + 1).setValue(UGYFEL);
+      SpreadsheetApp.flush();
+      const torolt = bdDuplikaciok_(m, ss);
+      const utana = pipelineAdat_(m).sorok.filter(function (r) { return r[ui] === UGYFEL; }).length;
+      ell(torolt === 1 && utana === 1, 'duplikáció: a vezető sora törlődött, a munkatársé maradt (' + utana + ' sor)');
+      const bd = bedolgozasok_(en).lista.filter(function (x) { return x.id === bdId; })[0];
+      ell(bd && bd.adat.elemzesek.length === 1, 'a bedolgozásban az elemzés megmaradt');
+    } catch (e) {
+      ki.push('❌ Hiba: ' + (e && e.message || e));
+    } finally {
+      // takarítás: minden próbaadat törlése
+      try {
+        const ss = SpreadsheetApp.openById(ELEMZES_TABLAZAT_ID), o = ss.getSheetByName('Összes');
+        if (o && o.getLastRow() >= 2) {
+          const mi = o.getRange(1, 1, 1, o.getLastColumn()).getDisplayValues()[0].findIndex(function (h) { return /^munkatárs/i.test(String(h).trim()); });
+          const v = o.getRange(2, mi + 1, o.getLastRow() - 1, 1).getValues();
+          for (let i = v.length - 1; i >= 0; i--) if (String(v[i][0]).trim() === NEV) o.deleteRow(i + 2);
+        }
+        MEMO_ = {};
+        sorok_('Bedolgozás elemzések').filter(function (x) { return x.bd_id === bdId || x.elem_id === 'proba1'; }).map(function (x) { return x._sor; }).sort(function (a, b) { return b - a; }).forEach(function (s2) { torol_('Bedolgozás elemzések', s2); });
+        const mts = sorok_('Munkatársak').filter(function (x) { return x.nev === NEV; });
+        mts.map(function (x) { return x._sor; }).sort(function (a, b) { return b - a; }).forEach(function (s2) { torol_('Munkatársak', s2); });
+        sorok_('Bedolgozások').filter(function (x) { return x.nev === NEV; }).map(function (x) { return x._sor; }).sort(function (a, b) { return b - a; }).forEach(function (s2) { torol_('Bedolgozások', s2); });
+        mts.forEach(function (x) { gyorsTarTorol_(x.id); });
+        SpreadsheetApp.flush();
+        ki.push('🧹 A próbaadatok törölve.');
+      } catch (e) { ki.push('⚠️ Takarítási hiba: ' + (e && e.message || e) + ' – szólj, és kitörlöm kézzel.'); }
+    }
+  });
+  const sz = ki.join('\n');
+  Logger.log(sz);
+  return sz;
+}
+
 /* ---------- Egyszeri import a „Bedolgozás - Felber BL” táblázatból (▶ Futtatás a szerkesztőben: bedolgozasImport) ---------- */
 const BEDOLGOZAS_TABLAZAT_ID = '18X-zFawUmET1k4TPJapESNh_orz549B-d93BbcZXyzA';
 /* A lapnév végén álló becenév → mentor (a Felhasználók lapon szereplő név). */
