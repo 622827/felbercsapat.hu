@@ -51,6 +51,7 @@ const LAPOK = {
   'Vezetői kártyák': ['id', 'lista_id', 'cim', 'leiras', 'cimkek', 'hatarido', 'teendok', 'sorrend', 'archiv', 'letrehozva', 'modositva', 'szerzo', 'elozo'],
   'Vezetői megjegyzések': ['id', 'kartya_id', 'szoveg', 'ido', 'szerzo', 'nev'],
   'Bedolgozások': ['id', 'nev', 'mentor', 'mentor_email', 'csapat', 'adat', 'letrehozva', 'modositva', 'szerzo', 'aktiv'],
+  'Bedolgozás elemzések': ['elem_id', 'bd_id', 'munkatars_id', 'ugyfel', 'kulcs', 'allapot', 'utolso', 'ido'],
   'Értesítések': ['id', 'tipus', 'munkatars_id', 'munkatars_nev', 'ugyfel', 'kulcs', 'cimzettek', 'letrehozva', 'szerzo', 'kesz', 'kesz_ido', 'kesz_szerzo']
 };
 
@@ -82,7 +83,7 @@ function kezel_(k) {
   switch (k.muvelet) {
     case 'kilepes': PropertiesService.getScriptProperties().deleteProperty('m_' + k.token); return { ok: true };
     case 'adatok': return adatok_(en);
-    case 'pipeline': return pipeline_(en, k.munkatars_id, !!k.friss);
+    case 'pipeline': pipelineJog_(en, k.munkatars_id); bdDuplikacioElott_(k.munkatars_id); return pipeline_(en, k.munkatars_id, !!k.friss);
     case 'ugyfelKereses': return ugyfelKereses_(en, k.q);
     case 'pipelineOsszesito': return pipelineOsszesito_(en, !!k.friss);
     case 'celokMent': return zarral_(function () { return celokMent_(en, k); });
@@ -430,6 +431,11 @@ function bedolgozasMent_(en, k) {
       if (mm) { v.mentor = mm.nev; v.mentor_email = mm.email; v.csapat = mm.csapat; }
     }
     frissit_('Bedolgozások', b._sor, v);
+    let fig = '';
+    try { fig = bdElemzesSzinkron_(b.id, nev, b.csapat, k.adat || {}); } catch (e) { fig = 'A közös elemzést nem sikerült átvinni az Ügyfeleim közé: ' + (e && e.message || e); Logger.log(fig); }
+    const ki = bedolgozasok_(en);
+    if (fig) ki.figyelem = fig;
+    return ki;
   } else {
     let mentor = { nev: en.nev, email: en.email, csapat: felhCsapat_(en) };
     if (en.szerep === 'admin' && k.mentor_email) {
@@ -446,6 +452,156 @@ function bedolgozasTorol_(en, id) {
   if (!(en.szerep === 'admin' || String(b.mentor_email).toLowerCase() === String(en.email).toLowerCase())) hiba_('Bedolgozást csak a mentor vagy az admin törölhet.');
   frissit_('Bedolgozások', b._sor, { aktiv: 'nem', modositva: most_(), szerzo: en.email });
   return bedolgozasok_(en);
+}
+
+/* ---------- Közös elemzés → a betanuló Ügyfeleim-je (Elemzés összegző „Összes” lap) ----------
+ * A bedolgozásban rögzített (azonosítóval rendelkező, névvel kitöltött) közös elemzésből a betanulónál ügyfélsor lesz.
+ * Az első ilyen elemzésnél a betanuló bekerül a Munkatársak közé (ha még nincs ott).
+ * Ha a munkatárs maga is felviszi ugyanazt az ügyfelet, a vezető által létrehozott sor törlődik az „Összes” lapról
+ * (a bedolgozásban az elemzés megmarad). Kapcsolótábla: „Bedolgozás elemzések” (allapot: aktiv | mt | levalasztva | eltunt).
+ */
+const BD_TEMA_CIMKE = { nyugdij: 'Nyugdíj', lakas: 'Lakás', gyermek: 'Gyermek', eu: 'EÜ', befektetes: 'Befektetés' };
+function bdElemzesMezok_(e) {
+  const t = e.temak || {};
+  return {
+    ugyfel: String(e.nev || '').trim().slice(0, 200),
+    aj: String(e.ajanlasok == null ? '' : e.ajanlasok).trim(),
+    ta: (e.check || [])[0] ? 'Igen' : 'Nem',
+    temak: Object.keys(BD_TEMA_CIMKE).filter(function (x) { return t[x]; }).map(function (x) { return BD_TEMA_CIMKE[x]; }).join(', '),
+    igeny: String(e.igenyek || '').trim().slice(0, 4000)
+  };
+}
+/** A betanuló a Munkatársak között (név szerint; becenév esetén vezetéknév + a keresztnév eleje). Ha nincs, felveszi. */
+function bdMunkatars_(nev, csapat) {
+  const mt = sorok_('Munkatársak').filter(function (m) { return m.aktiv !== 'nem'; }), cel = nevSzavak_(nev);
+  let m = mt.filter(function (x) { return nevNorm_(x.nev) === cel.join(' '); })[0];
+  if (!m && cel.length >= 2) {
+    const t = mt.filter(function (x) { const w = nevSzavak_(x.nev); return w.length >= 2 && w[0] === cel[0] && w[w.length - 1].slice(0, 3) === cel[cel.length - 1].slice(0, 3); });
+    if (t.length === 1) m = t[0];
+  }
+  if (m) return m;
+  const uj = { id: ujId_(), nev: String(nev).trim(), csapat: String(csapat || '').trim() || 'Felber csapat', pozicio: 'Gyak', sorrend: '500', aktiv: 'igen' };
+  hozzaad_('Munkatársak', uj);
+  return uj;
+}
+/** A munkatárs neve úgy, ahogy az „Összes” lapon (és a saját lapja QUERY-jében) szerepel. */
+function bdOsszesNev_(L, m) {
+  if (L.lap) { const t = /B\s*=\s*'([^']+)'/.exec(String(L.lap.getRange(1, 1).getFormula() || '')); if (t) return t[1]; }
+  return m.nev;
+}
+function bdOszlop_(L, re) { return L.oFej.findIndex(function (h) { return re.test(h); }) + 1; }
+var BD_OSZLOPOK = [['ugyfel', /ügyfél neve/i], ['aj', /hány db\.? ajánlás/i], ['ta', /lett tanácsadás időpont/i], ['temak', /melyik témákat/i], ['igeny', /konkrét igény 1/i]];
+/** Az „Összes” lapon a munkatárs (név szerint) sorai: [{ sor, kulcs, ugyfel }]. */
+function bdOsszesSorai_(L, bNev) {
+  const n = L.osszes.getLastRow(); if (n < 2) return [];
+  const v = L.osszes.getRange(2, 1, n - 1, L.formN).getValues(), cel = nevNorm_(bNev), ki = [];
+  v.forEach(function (r, i) { if (nevNorm_(r[L.oMunk]) === cel) ki.push({ sor: i + 2, kulcs: idoKulcs_(r[0]), ugyfel: String(r[L.oUgyfel] == null ? '' : r[L.oUgyfel]).trim() }); });
+  return ki;
+}
+function bdElemzesSzinkron_(bdId, nev, csapat, adat) {
+  const elemek = (Array.isArray(adat.elemzesek) ? adat.elemzesek : []).filter(function (e) { return e && e.id && String(e.nev || '').trim(); })
+    .map(function (e) { return Object.assign({}, e, { id: String(e.id).slice(0, 40) }); });
+  const kapcs = sorok_('Bedolgozás elemzések').filter(function (x) { return x.bd_id === bdId; });
+  const vanElem = {}; elemek.forEach(function (e) { vanElem[e.id] = true; });
+  // törölt (vagy névtelenné vált) elemzés: a sor megmarad az Ügyfeleim-ben, csak a kapcsolat szűnik meg
+  kapcs.filter(function (x) { return x.allapot === 'aktiv' && !vanElem[x.elem_id]; }).forEach(function (x) { frissit_('Bedolgozás elemzések', x._sor, { allapot: 'levalasztva', ido: most_() }); });
+  if (!elemek.length) return '';
+  const m = bdMunkatars_(nev, csapat);
+  const ss = SpreadsheetApp.openById(ELEMZES_TABLAZAT_ID);
+  if (!ss.getSheetByName('Összes')) return '';
+  const L = elrendezes_(ss, m), bNev = bdOsszesNev_(L, m);
+  if (L.oUgyfel < 0 || L.oMunk < 0) hiba_('Az „Összes” lap fejléce nem a megszokott.');
+  const kap = {}; sorok_('Bedolgozás elemzések').filter(function (x) { return x.bd_id === bdId; }).forEach(function (x) { kap[x.elem_id] = x; });
+  let figyelem = '', valtozott = false;
+  elemek.forEach(function (e) {
+    const uj = bdElemzesMezok_(e), k = kap[e.id];
+    if (!k) {
+      const meglevo = bdOsszesSorai_(L, bNev).filter(function (r) { return nevNorm_(r.ugyfel) === nevNorm_(uj.ugyfel); })[0];
+      if (meglevo) { hozzaad_('Bedolgozás elemzések', { elem_id: e.id, bd_id: bdId, munkatars_id: m.id, ugyfel: uj.ugyfel, kulcs: meglevo.kulcs, allapot: 'mt', utolso: '', ido: most_() }); return; }
+      let celSajat = 0;
+      if (L.lap) {
+        celSajat = bdOsszesSorai_(L, bNev).length + 2;
+        const oszlopN = L.lap.getLastColumn();
+        if (oszlopN > L.k && L.lap.getRange(celSajat, L.k + 1, 1, oszlopN - L.k).getValues()[0].some(function (c) { return c !== '' && c !== null && c !== false; })) {
+          figyelem = 'A(z) „' + uj.ugyfel + '” elemzést nem tettem át az Ügyfeleim közé, mert a munkatárs lapján az új sor helyén már van kézi adat.'; return;
+        }
+      }
+      const sor = L.osszes.getLastRow() + 1;
+      L.osszes.getRange(sor, 1).setValue(new Date());
+      L.osszes.getRange(sor, L.oMunk + 1).setValue(bNev);
+      BD_OSZLOPOK.forEach(function (o) { const c = bdOszlop_(L, o[1]); if (c > 0 && uj[o[0]] !== '') irCella_(L.osszes, sor, c, { ertek: uj[o[0]] }, L.oFej[c - 1]); });
+      SpreadsheetApp.flush();
+      hozzaad_('Bedolgozás elemzések', { elem_id: e.id, bd_id: bdId, munkatars_id: m.id, ugyfel: uj.ugyfel, kulcs: idoKulcs_(L.osszes.getRange(sor, 1).getValue()), allapot: 'aktiv', utolso: JSON.stringify(uj), ido: most_() });
+      valtozott = true;
+      return;
+    }
+    if (k.allapot !== 'aktiv') return;
+    let regi = {}; try { regi = JSON.parse(k.utolso || '{}'); } catch (x) {}
+    const mezok = BD_OSZLOPOK.filter(function (o) { return String(regi[o[0]] == null ? '' : regi[o[0]]) !== uj[o[0]]; });
+    if (!mezok.length) return;
+    const sor = bdOsszesSorai_(L, bNev).filter(function (r) { return r.kulcs === k.kulcs && r.ugyfel === String(k.ugyfel).trim(); })[0];
+    if (!sor) { frissit_('Bedolgozás elemzések', k._sor, { allapot: 'eltunt', ido: most_() }); return; }
+    // csak a vezető által azóta módosított mezők íródnak át (a munkatárs saját javításai megmaradnak)
+    mezok.forEach(function (o) { const c = bdOszlop_(L, o[1]); if (c > 0) irCella_(L.osszes, sor.sor, c, { ertek: uj[o[0]] }, L.oFej[c - 1]); });
+    frissit_('Bedolgozás elemzések', k._sor, { ugyfel: uj.ugyfel, utolso: JSON.stringify(uj), ido: most_() });
+    valtozott = true;
+  });
+  if (valtozott) SpreadsheetApp.flush();
+  bdDuplikaciok_(m, ss);
+  gyorsTarTorol_(m.id);
+  return figyelem;
+}
+/**
+ * Ha a munkatárs maga is felvitte ugyanazt az ügyfelet (azonos név, másik sor), a vezető által létrehozott sort törli
+ * az „Összes” lapról (saját lapnál a kézi oszlopok celláit is feljebb csúsztatja). Zár alatt hívandó.
+ */
+function bdDuplikaciok_(m, ss) {
+  const kapcs = sorok_('Bedolgozás elemzések').filter(function (x) { return x.munkatars_id === m.id && x.allapot === 'aktiv'; });
+  if (!kapcs.length) return 0;
+  ss = ss || SpreadsheetApp.openById(ELEMZES_TABLAZAT_ID);
+  if (!ss.getSheetByName('Összes')) return 0;
+  const L = elrendezes_(ss, m), bNev = bdOsszesNev_(L, m);
+  let db = 0;
+  kapcs.forEach(function (k) {
+    const sorok = bdOsszesSorai_(L, bNev);
+    const sajat = sorok.filter(function (r) { return r.kulcs === k.kulcs && r.ugyfel === String(k.ugyfel).trim(); });
+    if (sajat.length !== 1) { if (!sajat.length) frissit_('Bedolgozás elemzések', k._sor, { allapot: 'eltunt', ido: most_() }); return; }
+    const masik = sorok.filter(function (r) { return r.kulcs !== k.kulcs && nevNorm_(r.ugyfel) === nevNorm_(k.ugyfel); })[0];
+    if (!masik) return;
+    if (L.lap) {
+      const sajatSor = forrasSor_(L, 0, k.kulcs, String(k.ugyfel).trim());
+      if (!sajatSor) return;   // nem biztos, melyik sor: inkább nem törlünk
+      const utolso = L.lap.getLastColumn();
+      if (utolso > L.k) L.lap.getRange(sajatSor, L.k + 1, 1, utolso - L.k).deleteCells(SpreadsheetApp.Dimension.ROWS);
+    }
+    L.osszes.deleteRow(sajat[0].sor);
+    const uto = ss.getSheetByName('Utókövetés');
+    if (uto) utoSorok_(ss).filter(function (a) { return a.munkatars_id === m.id && a.kulcs === k.kulcs && String(a.ugyfel).trim() === String(k.ugyfel).trim(); })
+      .map(function (a) { return a._sor; }).sort(function (a, b) { return b - a; }).forEach(function (s2) { uto.deleteRow(s2); });
+    minEllErtesitesTorol_(m.id, k.kulcs);
+    frissit_('Bedolgozás elemzések', k._sor, { allapot: 'mt', kulcs: masik.kulcs, ido: most_() });
+    SpreadsheetApp.flush();
+    db++;
+  });
+  if (db) gyorsTarTorol_(m.id);
+  return db;
+}
+function bdDuplikacioCsendes_(m, ss) { try { bdDuplikaciok_(m, ss); } catch (e) { Logger.log('Duplikáció-ellenőrzés hiba: ' + (e && e.message || e)); } }
+/** Minden munkatársra (óránként, az emlékeztetővel együtt fut). */
+/** Az Ügyfeleim megnyitása előtt: ha a munkatársnál van vezető által átvitt elemzés, előbb a duplikációk törlődnek. */
+function bdDuplikacioElott_(mtId) {
+  try {
+    if (!sorok_('Bedolgozás elemzések').some(function (x) { return x.munkatars_id === mtId && x.allapot === 'aktiv'; })) return;
+    const m = sorok_('Munkatársak').filter(function (x) { return x.id === mtId; })[0];
+    if (m) zarral_(function () { MEMO_ = {}; bdDuplikaciok_(m); });
+  } catch (e) { Logger.log('Duplikáció-ellenőrzés hiba: ' + (e && e.message || e)); }
+}
+function bdDuplikaciokMind_() {
+  const ids = {}; sorok_('Bedolgozás elemzések').forEach(function (x) { if (x.allapot === 'aktiv') ids[x.munkatars_id] = true; });
+  const mt = sorok_('Munkatársak').filter(function (m) { return ids[m.id]; });
+  if (!mt.length) return;
+  const ss = SpreadsheetApp.openById(ELEMZES_TABLAZAT_ID);
+  mt.forEach(function (m) { try { bdDuplikaciok_(m, ss); } catch (e) { Logger.log('Duplikáció-ellenőrzés hiba (' + m.nev + '): ' + (e && e.message || e)); } });
 }
 
 /* ---------- Egyszeri import a „Bedolgozás - Felber BL” táblázatból (▶ Futtatás a szerkesztőben: bedolgozasImport) ---------- */
@@ -1093,7 +1249,9 @@ function pipelineUj_(en, k) {
   if (!lap) {
     valtMinEll.forEach(function () { minEllErtesites_(en, m, kulcs, ugyfel); });
     gyorsTarTorol_(m.id);
-    return { ok: true, sor: virtSorOlvas_(L, ujSor), sorszam: ujSor, kulcs: kulcs, pipeline: pipeline_(en, m.id, true) };
+    const sor0 = virtSorOlvas_(L, ujSor);
+    bdDuplikacioCsendes_(m, ss);
+    return { ok: true, sor: sor0, sorszam: ujSor, kulcs: kulcs, pipeline: pipeline_(en, m.id, true) };
   }
   const ell = lap.getRange(celSajat, 1, 1, Math.max(1, lap.getLastColumn())).getValues()[0];
   if (!egyezik_(ell, kulcs, L.sUgyfel, ugyfel)) {
@@ -1104,7 +1262,9 @@ function pipelineUj_(en, k) {
   valtMinEll.forEach(function () { minEllErtesites_(en, m, kulcs, ugyfel); });
   SpreadsheetApp.flush();
   gyorsTarTorol_(m.id);
-  return { ok: true, sor: virtSorOlvas_(L, celSajat), sorszam: celSajat, kulcs: kulcs, pipeline: pipeline_(en, m.id, true) };
+  const sor1 = virtSorOlvas_(L, celSajat);
+  bdDuplikacioCsendes_(m, ss);
+  return { ok: true, sor: sor1, sorszam: celSajat, kulcs: kulcs, pipeline: pipeline_(en, m.id, true) };
 }
 
 /* ================= utókövetés: tanácsadás-alkalmak ================= */
@@ -1857,6 +2017,7 @@ function feladatEmlekezteto() {
  * Munkatársanként egy összevont levél az összes esedékes feladattal; feladatonként csak egyszer.
  */
 function feladatEmlekezteto_() {
+  try { zarral_(bdDuplikaciokMind_); } catch (e) { Logger.log('Duplikáció-ellenőrzés hiba: ' + (e && e.message || e)); }
   const fh = sorok_('Felhasználók').filter(function (u) { return u.aktiv !== 'nem'; });
   const kezi = String(PropertiesService.getScriptProperties().getProperty('FELADAT_EMLEKEZTETO_SZERZOK') || '').split(',').map(emailNorm_).filter(String);
   const szerzok = {};

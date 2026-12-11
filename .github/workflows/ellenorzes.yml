@@ -40,3 +40,5 @@ jobs:
         run: node teszt/smoke.js
       - name: Frissítés gombok
         run: node teszt/frissites.js
+      - name: Bedolgozás közös elemzés → Ügyfeleim
+        run: node teszt/bedolgozas.js
