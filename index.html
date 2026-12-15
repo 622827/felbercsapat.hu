@@ -121,6 +121,27 @@ var API = "";
   .vje-uj { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 18px; }
   .vje-uj select, .vje-uj input { font: inherit; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; }
   .vje-hiba { color: var(--warn); }
+  .vje-alk-fej { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; margin: 4px 0 14px; }
+  .vje-alk-fej select { font: inherit; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; }
+  .vje-alk { background: var(--card); border-radius: 18px; padding: 16px; margin: 0 0 12px; }
+  .vje-alk-cim { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: baseline; }
+  .vje-alk-cim h3 { margin: 0; font-size: 1.1rem; flex: 1 1 auto; }
+  .vje-alk-cim time { color: var(--accent-text); font-weight: 700; font-variant-numeric: tabular-nums; }
+  .vje-cimkek { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 4px; }
+  .vje-cimkek span { background: var(--track); border-radius: 99px; padding: 2px 10px; font-size: .8rem; }
+  .vje-alk h4 { margin: 14px 0 4px; color: var(--muted); font-size: .75rem; letter-spacing: .07em; text-transform: uppercase; }
+  .vje-alk p.sz { margin: 0; white-space: pre-wrap; line-height: 1.5; }
+  .vje-alk-gombok { display: flex; gap: 8px; justify-content: flex-end; margin-top: 12px; }
+  .vje-urlap { display: grid; gap: 12px; }
+  .vje-urlap label { display: grid; gap: 4px; font-size: .85rem; color: var(--muted); font-weight: 600; }
+  .vje-urlap input, .vje-urlap textarea { font: inherit; font-size: .95rem; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; width: 100%; box-sizing: border-box; }
+  .vje-urlap textarea { min-height: 5.5em; resize: vertical; line-height: 1.45; }
+  .vje-urlap .ket { display: grid; grid-template-columns: minmax(0, 180px) minmax(0, 1fr); gap: 12px; }
+  @media (max-width: 560px) { .vje-urlap .ket { grid-template-columns: minmax(0, 1fr); } }
+  .vje-rv { display: flex; flex-wrap: wrap; gap: 6px; }
+  .vje-rv label { display: inline-flex; flex-direction: row; align-items: center; gap: 6px; border: 2px solid var(--line); border-radius: 99px; padding: 4px 12px; color: var(--ink); font-weight: 600; cursor: pointer; }
+  .vje-rv label:has(input:checked) { border-color: var(--accent); background: var(--accent); color: var(--accent-ink); }
+  .vje-rv input { width: auto; margin: 0; }
   .vje-rfej { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
   .vje-rfej h3 { margin: 0; flex: 1 1 auto; }
   .vje-rfej label { color: var(--muted); font-size: .9rem; display: inline-flex; gap: 6px; align-items: center; }
@@ -1720,9 +1741,10 @@ var GOOGLE_CLIENT_ID = "999225694231-2mss6tomkc726fute26bc5krj9l94qb4.apps.googl
   function vjeNezet() {
     var d = VJE.d;
     var h = '<section class="vje"><div class="vje-fej"><div><h2>🎓 Vezetőjelölti</h2><p>Ki miből van leoktatva és miből vizsgázott. Csak te látod.</p></div>' +
-      '<div class="vje-gombok"><div class="vje-mod" role="group" aria-label="Nézet"><button type="button" data-vje-mod="kartya" aria-pressed="' + (VJE.mod !== "tabla") + '">Kártyák</button><button type="button" data-vje-mod="tabla" aria-pressed="' + (VJE.mod === "tabla") + '">Áttekintő táblázat</button></div>' +
+      '<div class="vje-gombok"><div class="vje-mod" role="group" aria-label="Nézet"><button type="button" data-vje-mod="kartya" aria-pressed="' + (VJE.mod === "kartya") + '">Kártyák</button><button type="button" data-vje-mod="tabla" aria-pressed="' + (VJE.mod === "tabla") + '">Áttekintő táblázat</button><button type="button" data-vje-mod="alkalmak" aria-pressed="' + (VJE.mod === "alkalmak") + '">📅 Alkalmak</button></div>' +
       '<button type="button" class="kilep" id="vjeFrissit">↻ Frissítés</button></div></div>';
     if (!d) return h + '<p class="' + (VJE.hiba ? "vje-hiba" : "") + '">' + esc(VJE.hiba || "Betöltés…") + "</p></section>";
+    if (VJE.mod === "alkalmak") return h + vjeAlkalmak(d) + "</section>";
     if (!d.emberek.length) h += "<p>Még nincs vezetőjelölt. Lent felveheted.</p>";
     else if (VJE.mod === "tabla") h += vjeMatrix(d);
     else {
@@ -1756,7 +1778,44 @@ var GOOGLE_CLIENT_ID = "999225694231-2mss6tomkc726fute26bc5krj9l94qb4.apps.googl
           '<button type="button" class="vje-p" data-vje-p="' + k + '" data-mezo="v" aria-pressed="' + !!t.v + '">Vizsgázott</button></span>' +
           '<textarea class="vje-mj" rows="3" data-vje-mj="' + k + '" placeholder="Megjegyzés (pl. 5/4)…" aria-label="' + esc(t.tema) + ' – megjegyzés">' + esc(t.mj) + '</textarea></div>';
       }).join("") + (VJE.szerk ? '<div class="vje-ujtema"><input data-vje-ujt="' + i + "-" + ci + '" placeholder="Új téma (' + esc(c.cim) + ')…" aria-label="Új téma"><button type="button" class="kilep" data-vje-ujtg="' + i + "-" + ci + '">+ Téma</button></div>' : "") + "</div>";
-    }).join("") + (VJE.szerk ? '<p style="text-align:right;margin:16px 0 0"><button type="button" class="kilep" data-vje-eltavolit="' + i + '">' + esc(e.nev) + " eltávolítása a vezetőjelöltek közül</button></p>" : "") + "</div>";
+    }).join("") + vjeSajatAlk(e) + (VJE.szerk ? '<p style="text-align:right;margin:16px 0 0"><button type="button" class="kilep" data-vje-eltavolit="' + i + '">' + esc(e.nev) + " eltávolítása a vezetőjelöltek közül</button></p>" : "") + "</div>";
+  }
+  /* ---------- Alkalmak (tréningek) ---------- */
+  function vjeMa() { var d = new Date(); return d.getFullYear() + "-" + ("0" + (d.getMonth() + 1)).slice(-2) + "-" + ("0" + d.getDate()).slice(-2); }
+  function vjeDatum(s) { var p = String(s || "").split("-"); return p.length === 3 ? p[0] + ". " + p[1] + ". " + p[2] + "." : esc(s); }
+  function vjeNevek(d) { var n = {}; d.emberek.forEach(function (e) { n[e.munkatars_id] = e.nev; }); return n; }
+  function vjeSajatAlk(e) {
+    var l = (VJE.d.alkalmak || []).filter(function (a) { return a.resztvevok.indexOf(e.munkatars_id) >= 0; });
+    return '<div class="vje-cs"><h4>📅 Alkalmak (' + l.length + ")</h4>" + (l.length ? l.slice(0, 5).map(function (a) {
+      return '<div class="vje-t"><b>' + vjeDatum(a.datum) + " · " + esc(a.cim || "Tréning") + '</b><button type="button" class="kilep" data-vje-alk-ugr="' + esc(e.munkatars_id) + '">Megnyitás</button></div>';
+    }).join("") : '<p class="vje-szoveg">Még nincs rögzített alkalom.</p>') + '<p style="margin:8px 0 0"><button type="button" class="kilep" data-vje-alk-uj="' + esc(e.munkatars_id) + '">+ Új alkalom vele</button></p></div>';
+  }
+  function vjeAlkalmak(d) {
+    var nev = vjeNevek(d), A = VJE.alk || (VJE.alk = { szuro: "", vazlat: null });
+    var h = '<div class="vje-alk-fej"><button type="button" class="kilep" id="vjeAlkUj"' + (A.vazlat ? " disabled" : "") + '>+ Új alkalom</button>' +
+      '<select id="vjeAlkSzuro" aria-label="Szűrés vezetőjelöltre"><option value="">Mindenki</option>' + d.emberek.map(function (e) { return '<option value="' + esc(e.munkatars_id) + '"' + (A.szuro === e.munkatars_id ? " selected" : "") + ">" + esc(e.nev) + "</option>"; }).join("") + "</select></div>";
+    if (A.vazlat && !A.vazlat.id) h += vjeUrlap(d, A.vazlat);
+    var l = (d.alkalmak || []).filter(function (a) { return !A.szuro || a.resztvevok.indexOf(A.szuro) >= 0; });
+    if (!l.length && !A.vazlat) h += "<p>" + (A.szuro ? "Neki még nincs rögzített alkalma." : "Még nincs rögzített alkalom. Egy tréning után itt rögzítheted, mi volt rajta, a kritikát és a feladott anyagokat.") + "</p>";
+    l.forEach(function (a) {
+      if (A.vazlat && A.vazlat.id === a.id) { h += vjeUrlap(d, A.vazlat); return; }
+      var r = function (cim, t) { return t ? "<h4>" + cim + '</h4><p class="sz">' + esc(t) + "</p>" : ""; };
+      h += '<article class="vje-alk"><div class="vje-alk-cim"><time>' + vjeDatum(a.datum) + "</time><h3>" + esc(a.cim || "Tréning") + "</h3></div>" +
+        (a.resztvevok.length ? '<div class="vje-cimkek">' + a.resztvevok.map(function (id) { return "<span>" + esc(nev[id] || "(már nem vezetőjelölt)") + "</span>"; }).join("") + "</div>" : "") +
+        r("Mi volt a tréningen", a.tortent) + r("Kritika, visszajelzés", a.kritika) + r("Feladott anyagok" + (a.hatarido ? " · határidő: " + vjeDatum(a.hatarido) : ""), a.anyagok) + r("Megjegyzés, következő lépés", a.megjegyzes) +
+        '<div class="vje-alk-gombok"><button type="button" class="kilep" data-vje-alk-szerk="' + esc(a.id) + '">✏️ Szerkesztés</button><button type="button" class="kilep" data-vje-alk-torol="' + esc(a.id) + '">Törlés</button></div></article>';
+    });
+    return h;
+  }
+  function vjeUrlap(d, v) {
+    var ta = function (k, cim, ph) { return "<label>" + cim + '<textarea data-vje-v="' + k + '" placeholder="' + ph + '">' + esc(v[k] || "") + "</textarea></label>"; };
+    return '<form class="vje-alk vje-urlap" id="vjeAlkUrlap"><h3 style="margin:0">' + (v.id ? "Alkalom szerkesztése" : "Új alkalom") + "</h3>" +
+      '<div class="ket"><label>Dátum<input type="date" data-vje-v="datum" value="' + esc(v.datum || "") + '" required></label><label>Téma / cím<input data-vje-v="cim" value="' + esc(v.cim || "") + '" placeholder="pl. Toborzási technikák, 2. modul"></label></div>' +
+      '<div><label style="margin-bottom:6px">Résztvevők</label><div class="vje-rv">' + d.emberek.map(function (e) { return '<label><input type="checkbox" data-vje-rv="' + esc(e.munkatars_id) + '"' + (v.resztvevok.indexOf(e.munkatars_id) >= 0 ? " checked" : "") + ">" + esc(e.nev) + "</label>"; }).join("") + "</div></div>" +
+      ta("tortent", "Mi volt a tréningen", "Miről volt szó, mit gyakoroltatok…") + ta("kritika", "Kritika, visszajelzés", "Mi ment jól, min kell javítani…") +
+      '<div class="ket"><label>Határidő (feladott anyagokhoz)<input type="date" data-vje-v="hatarido" value="' + esc(v.hatarido || "") + '"></label>' + ta("anyagok", "Feladott anyagok", "Mit kell átnézni, megtanulni, elkészíteni…") + "</div>" +
+      ta("megjegyzes", "Megjegyzés, következő lépés", "") +
+      '<div class="vje-alk-gombok"><span class="vje-hiba" id="vjeAlkHiba"></span><button type="button" class="kilep" id="vjeAlkMegse">Mégse</button><button type="submit" class="kilep" id="vjeAlkMent">💾 Mentés</button></div></form>';
   }
   /** Áttekintő: sorok a témák (az első előfordulás sorrendjében), oszlopok a vezetőjelöltek. Kattintás: nincs → leoktatva → vizsgázott → nincs. */
   function vjeMatrix(d) {
@@ -1814,6 +1873,23 @@ var GOOGLE_CLIENT_ID = "999225694231-2mss6tomkc726fute26bc5krj9l94qb4.apps.googl
           .then(function () { b.disabled = false; }, function (err) { c.l = regi.l; c.v = regi.v; b.disabled = false; mutat(); vjeHiba(err); });
       }
       if (ev.target.id === "vjeSzerk") { VJE.szerk = !VJE.szerk; return rajzol(); }
+      var A = VJE.alk || (VJE.alk = { szuro: "", vazlat: null });
+      if (ev.target.id === "vjeAlkUj" || (b = ev.target.closest("[data-vje-alk-uj]"))) {
+        var kit = b && b.dataset.vjeAlkUj;
+        A.vazlat = { datum: vjeMa(), resztvevok: kit ? [kit] : (A.szuro ? [A.szuro] : []) }; VJE.mod = "alkalmak"; rajzol(); window.scrollTo(0, 0); return;
+      }
+      if ((b = ev.target.closest("[data-vje-alk-ugr]"))) { A.szuro = b.dataset.vjeAlkUgr; A.vazlat = null; VJE.mod = "alkalmak"; rajzol(); window.scrollTo(0, 0); return; }
+      if ((b = ev.target.closest("[data-vje-alk-szerk]"))) {
+        var ak = VJE.d.alkalmak.filter(function (x) { return x.id === b.dataset.vjeAlkSzerk; })[0];
+        if (ak) { A.vazlat = JSON.parse(JSON.stringify(ak)); rajzol(); } return;
+      }
+      if ((b = ev.target.closest("[data-vje-alk-torol]"))) {
+        var at = VJE.d.alkalmak.filter(function (x) { return x.id === b.dataset.vjeAlkTorol; })[0];
+        if (!at || !confirm("Törlöd ezt az alkalmat?\n" + vjeDatum(at.datum) + " · " + (at.cim || "Tréning"))) return;
+        b.disabled = true;
+        return vjeKuld({ muvelet: "vezetojeloltiAlkalom", torolId: at.id }).then(function () { VJE.d.alkalmak = VJE.d.alkalmak.filter(function (x) { return x !== at; }); rajzol(); }, function (err) { b.disabled = false; vjeHiba(err); });
+      }
+      if (ev.target.id === "vjeAlkMegse") { if (A.vazlat && (A.vazlat.tortent || A.vazlat.kritika || A.vazlat.anyagok) && !confirm("Elveted a változtatásokat?")) return; A.vazlat = null; return rajzol(); }
       if ((b = ev.target.closest("[data-vje-torol]"))) {
         var tt = vjeTetel(b.dataset.vjeTorol);
         if (!confirm("Törlöd ezt a sort?\n" + tt.tema.slice(0, 120))) return;
@@ -1839,6 +1915,31 @@ var GOOGLE_CLIENT_ID = "999225694231-2mss6tomkc726fute26bc5krj9l94qb4.apps.googl
             function (err) { hb.textContent = err.message; g.disabled = false; g.textContent = "+ Felvétel"; });
       }
     };
+    var urlap = document.getElementById("vjeAlkUrlap");
+    if (urlap) {
+      var V = VJE.alk.vazlat;
+      urlap.addEventListener("input", function (ev) {
+        var t = ev.target;
+        if (t.dataset.vjeV) V[t.dataset.vjeV] = t.value;
+        if (t.dataset.vjeRv) { V.resztvevok = V.resztvevok.filter(function (x) { return x !== t.dataset.vjeRv; }); if (t.checked) V.resztvevok.push(t.dataset.vjeRv); }
+        if (t.tagName === "TEXTAREA") { t.style.height = "auto"; t.style.height = (t.scrollHeight + 2) + "px"; }
+      });
+      urlap.querySelectorAll("textarea").forEach(function (t) { if (t.value) t.style.height = (t.scrollHeight + 2) + "px"; });
+      urlap.addEventListener("submit", function (ev) {
+        ev.preventDefault();
+        var hb = document.getElementById("vjeAlkHiba"), g = document.getElementById("vjeAlkMent");
+        if (!V.datum) { hb.textContent = "Add meg a dátumot."; return; }
+        if (!String(V.cim || "").trim() && !String(V.tortent || "").trim()) { hb.textContent = "Adj meg egy témát, vagy írd le, mi volt a tréningen."; return; }
+        g.disabled = true; g.textContent = "Mentés…"; hb.textContent = "";
+        vjeKuld({ muvelet: "vezetojeloltiAlkalom", alkalom: V }).then(function (r) {
+          var uj = Object.assign({}, V, { id: r.id, modositva: new Date().toISOString() });
+          VJE.d.alkalmak = (VJE.d.alkalmak || []).filter(function (x) { return x.id !== r.id; }).concat([uj]).sort(function (a, b) { return String(b.datum).localeCompare(String(a.datum)); });
+          VJE.alk.vazlat = null; rajzol();
+        }, function (err) { g.disabled = false; g.textContent = "💾 Mentés"; hb.textContent = /Ismeretlen művelet/.test(err.message) ? "A szerveren még a régi Apps Script-kód fut: másold be az új Code.gs-t, és telepítsd új verzióként." : err.message; });
+      });
+    }
+    var szr = document.getElementById("vjeAlkSzuro");
+    if (szr) szr.onchange = function () { VJE.alk.szuro = szr.value; rajzol(); };
     sec.querySelectorAll("[data-vje-szint]").forEach(function (inp) {
       var e = VJE.d.emberek[+inp.dataset.vjeSzint];
       function ment() { var v = inp.value.trim(); if (v === (e.szint || "")) return; var regi = e.szint; e.szint = v; vjeKuld({ muvelet: "vezetojeloltiMod", munkatars_id: e.munkatars_id, szint: v }).catch(function (err) { e.szint = regi; vjeHiba(err); }); }

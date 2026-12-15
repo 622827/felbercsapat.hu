@@ -41,6 +41,7 @@ const LAPOK = {
   'Áthúzások': ['munkatars_id', 'kulcs', 'ugyfel', 'ido', 'szerzo'],
   'Prezik': ['id', 'munkatars_id', 'datum', 'jelolt', 'telefon', 'forras', 'eredmeny', 'jegyzet', 'letrehozva', 'szerzo', 'modositva', 'jelolesek'],
   'Vezetőjelöltek': ['munkatars_id', 'nev', 'szint', 'csoportok', 'sorrend', 'letrehozva', 'modositva', 'szerzo'],
+  'Vezetőjelölti alkalmak': ['id', 'datum', 'cim', 'resztvevok', 'tortent', 'kritika', 'anyagok', 'hatarido', 'megjegyzes', 'letrehozva', 'modositva', 'szerzo'],
   'Brigádok': ['id', 'nev', 'tagok', 'megjegyzes', 'aktiv', 'letrehozva', 'szerzo', 'modositva'],
   'Vizsgák': ['id', 'munkatars_id', 'brigad_id', 'datum', 'cim', 'pontok', 'osszegzes', 'rogzitve', 'szerzo', 'modositva'],
   'Célok': ['munkatars_id', 'honap', 'cel', 'vallalas', 'modositva', 'szerzo', 'korrekcio'],
@@ -105,6 +106,7 @@ function kezel_(k) {
     case 'vezetojeloltiAllit': admin_(en); return zarral_(function () { return vjAllit_(en, k); });
     case 'vezetojeloltiUj': admin_(en); return zarral_(function () { return vjUj_(en, k.munkatars_id, k.szint); });
     case 'vezetojeloltiMod': admin_(en); return zarral_(function () { return vjMod_(en, k); });
+    case 'vezetojeloltiAlkalom': admin_(en); return zarral_(function () { return vjAlkalom_(en, k); });
     case 'interjuMent': return zarral_(function () { return interjuMent_(en, k); });
     case 'interjuTorol': return zarral_(function () { return interjuTorol_(en, k.id); });
     case 'preziTorol': return zarral_(function () { return preziTorol_(en, k.id); });
@@ -2375,7 +2377,7 @@ function vjOsszes_() {
   const bent = {};
   const emberek = sorok.map(function (s) { bent[s.munkatars_id] = true; return { munkatars_id: s.munkatars_id, nev: nev[s.munkatars_id] || s.nev, szint: s.szint, csoportok: vjCsoportok_(s) }; });
   return {
-    jog: true, emberek: emberek,
+    jog: true, emberek: emberek, alkalmak: vjAlkalmak_(),
     felveheto: aktiv.filter(function (m) { return !bent[m.id]; }).map(function (m) { return { id: m.id, nev: m.nev, pozicio: m.pozicio, csapat: m.csapat }; })
   };
 }
@@ -2416,6 +2418,42 @@ function vjUj_(en, mtId, szint) {
   const sorrend = l.reduce(function (a, x) { return Math.max(a, +x.sorrend || 0); }, 0) + 1;
   hozzaad_('Vezetőjelöltek', { munkatars_id: m.id, nev: m.nev, szint: String(szint || '').trim().slice(0, 20), csoportok: JSON.stringify(vjSablon_()), sorrend: sorrend, letrehozva: most_(), modositva: '', szerzo: en.email });
   return { ok: true, nev: m.nev };
+}
+
+/* ---------- Vezetőjelölti alkalmak (tréningek): mi volt, kritika, feladott anyagok ---------- */
+function vjAlkalmak_() {
+  return sorok_('Vezetőjelölti alkalmak').map(function (s) {
+    let r = []; try { r = JSON.parse(s.resztvevok || '[]'); } catch (e) {}
+    return { id: s.id, datum: s.datum, cim: s.cim, resztvevok: Array.isArray(r) ? r : [], tortent: s.tortent, kritika: s.kritika, anyagok: s.anyagok, hatarido: s.hatarido, megjegyzes: s.megjegyzes, modositva: s.modositva || s.letrehozva };
+  }).sort(function (a, b) { return String(b.datum).localeCompare(String(a.datum)); });
+}
+/** k: { alkalom: { id?, datum, cim, resztvevok:[munkatars_id], tortent, kritika, anyagok, hatarido, megjegyzes } } vagy { torolId } */
+function vjAlkalom_(en, k) {
+  const lap = 'Vezetőjelölti alkalmak';
+  if (k.torolId) {
+    const t = sorok_(lap).filter(function (x) { return x.id === String(k.torolId); })[0];
+    if (t) torol_(lap, t._sor);
+    return { ok: true };
+  }
+  const a = k.alkalom || {}, sz = function (v, n) { return String(v || '').trim().slice(0, n); };
+  const datum = sz(a.datum, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(datum)) hiba_('Add meg az alkalom dátumát.');
+  const hat = sz(a.hatarido, 10);
+  if (hat && !/^\d{4}-\d{2}-\d{2}$/.test(hat)) hiba_('Hibás határidő.');
+  const vjk = {}; sorok_('Vezetőjelöltek').forEach(function (x) { vjk[x.munkatars_id] = true; });
+  const r = (Array.isArray(a.resztvevok) ? a.resztvevok : []).map(String).filter(function (id, i, l) { return vjk[id] && l.indexOf(id) === i; });
+  const adat = { datum: datum, cim: sz(a.cim, 150), resztvevok: JSON.stringify(r), tortent: sz(a.tortent, 5000), kritika: sz(a.kritika, 5000), anyagok: sz(a.anyagok, 5000), hatarido: hat, megjegyzes: sz(a.megjegyzes, 3000), szerzo: en.email };
+  if (!adat.cim && !adat.tortent) hiba_('Adj meg legalább egy témát vagy azt, hogy mi volt a tréningen.');
+  if (a.id) {
+    const s = sorok_(lap).filter(function (x) { return x.id === String(a.id); })[0];
+    if (!s) hiba_('Ez az alkalom közben törlődött. Frissítsd az oldalt (↻).', 'elavult');
+    adat.modositva = most_();
+    frissit_(lap, s._sor, adat);
+    return { ok: true, id: s.id };
+  }
+  adat.id = ujId_(); adat.letrehozva = most_(); adat.modositva = '';
+  hozzaad_(lap, adat);
+  return { ok: true, id: adat.id };
 }
 
 /** Módosítás: k: { munkatars_id, szint? , ujTema?: { cs, tema, alcim? }, torolTema?: { cs, i, tema }, torol?: true } */

@@ -60,6 +60,8 @@ p({ muvelet: 'preziMent', token: A, munkatars_id: id('Próba Petra'), datum: '20
 p({ muvelet: 'vezetoi', token: A });
 if (gas.sheets['Vezetői tagok']) gas.sheets['Vezetői tagok'].d.push(['admin@pelda.hu', 'Admin', '']);
 p({ muvelet: 'vezetoiMent', token: A, tipus: 'listaUj', cim: 'Teszt lista' });
+p({ muvelet: 'vezetojeloltiUj', token: A, munkatars_id: id('Teszt Mária'), szint: 'R2' });
+p({ muvelet: 'vezetojeloltiAlkalom', token: A, alkalom: { datum: '2026-12-10', cim: 'Toborzási technikák', resztvevok: [id('Teszt Mária'), 'nincs-ilyen'], tortent: 'Híd gyakorlás\npárban', kritika: 'Gyorsabb legyen', anyagok: 'Bemutatkozó szöveg', hatarido: '2026-12-17' } });
 
 /* ---------- böngészős ellenőrzés ---------- */
 const TIPUS = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.json': 'application/json', '.css': 'text/css', '.png': 'image/png', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.webp': 'image/webp', '.jpg': 'image/jpeg', '.webmanifest': 'application/manifest+json' };
@@ -103,6 +105,20 @@ async function ellenoriz(pg, hol) {
   const fulek = await pg.locator('#controls [data-n]').evaluateAll(l => l.map(x => x.dataset.n));
   for (const n of fulek) { await pg.click('#controls [data-n="' + n + '"]'); await pg.waitForTimeout(1200); await ellenoriz(pg, 'főoldal / ' + n); }
   for (const al of ['negyedev', 'prezi', 'elemzes']) { await pg.click('#controls [data-n="pipeline"]'); await pg.waitForTimeout(400); const g = pg.locator('[data-plal="' + al + '"]'); if (await g.count()) { await g.click(); await pg.waitForTimeout(800); await ellenoriz(pg, 'főoldal / eredményjelző / ' + al); } }
+  if (await pg.locator('#controls [data-n="vjelolt"]').count()) {
+    await pg.click('#controls [data-n="vjelolt"]'); await pg.waitForTimeout(1000);
+    await pg.click('[data-vje-mod="alkalmak"]'); await pg.waitForTimeout(400);
+    if (!(await pg.locator('.vje-alk:has-text("Toborzási technikák"):has-text("Teszt Mária")').count())) hiba('vezetőjelölti / alkalmak', 'nem látszik a rögzített alkalom');
+    await ellenoriz(pg, 'főoldal / vezetőjelölti / alkalmak');
+    await pg.click('#vjeAlkUj'); await pg.fill('[data-vje-v="cim"]', 'Prezi tartás'); await pg.fill('[data-vje-v="kritika"]', 'Jó tempó');
+    await pg.check('[data-vje-rv]'); await pg.click('#vjeAlkMent'); await pg.waitForTimeout(800);
+    if (await pg.locator('.vje-alk').count() !== 2 || !(await pg.locator('.vje-alk:has-text("Prezi tartás"):has-text("Jó tempó")').count())) hiba('vezetőjelölti / alkalmak', 'az új alkalom mentése nem jelent meg');
+    const sv = gas.post({ muvelet: 'vezetojeloltiOsszes', token: A });
+    if (!sv.alkalmak || sv.alkalmak.length !== 2 || sv.alkalmak[0].resztvevok.length !== 1) hiba('vezetőjelölti / alkalmak', 'a szerveren nem jó: ' + JSON.stringify(sv.alkalmak));
+    await pg.click('[data-vje-mod="kartya"]'); await pg.waitForTimeout(300); await pg.click('[data-vje-ny="0"]'); await pg.waitForTimeout(300);
+    if (!(await pg.locator('.vje-reszlet:has-text("Alkalmak (2)")').count())) hiba('vezetőjelölti / kártya', 'a személy alkalmai nem látszanak');
+    await ellenoriz(pg, 'főoldal / vezetőjelölti / kártya alkalmakkal');
+  }
   if (await pg.locator('#vzGomb:not([hidden])').count()) { await pg.click('#vzGomb'); await pg.waitForTimeout(1200); await ellenoriz(pg, 'főoldal / vezetői tábla'); }
   // Munkatársak oldal: admin és munkatárs
   for (const [nev, tok] of [['munkatársak (admin)', A], ['munkatársak (munkatárs)', K]]) {
