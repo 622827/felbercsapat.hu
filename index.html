@@ -2221,7 +2221,15 @@ var GOOGLE_CLIENT_ID = "999225694231-2mss6tomkc726fute26bc5krj9l94qb4.apps.googl
   /* Meglepetés időszak (dec. 15. 0:00 – dec. 20. 24:00): az év végi rekord és az eredményjelző csak adminnak és megfigyelőnek látszik. */
   var MEGLEPETES = { tol: new Date(2026, 11, 15), ig: new Date(2026, 11, 21) };
   function meglepetesIdo() { var m = new Date(); return m >= MEGLEPETES.tol && m < MEGLEPETES.ig; }
-  function eredmenyRejtve() { return meglepetesIdo() && !(PL.adat && PL.adat.mindent && !PL.adat.rejtve); }
+  // Admin/megfigyelő akkor is látja, ha az összesítő még töltődik vagy nem jött meg (a belépett szerep több helyről is kiderül).
+  function eredmenyRejtve() {
+    if (!meglepetesIdo()) return false;
+    if (PL.adat && PL.adat.rejtve) return true;
+    if (PL.adat && PL.adat.mindent) return false;
+    if (BE.admin || BD.admin || BD.olvaso) return false;
+    try { if (localStorage.getItem("fbr_mindent") === "1") return false; } catch (e) {}
+    return true;
+  }
   function plLetolt(ujra, friss) {
     // ha épp fut egy (háttér)betöltés, a kért friss betöltés nem veszik el: utána lefut
     if (PL.betolt) { if (friss) PL.kellFriss = true; return PL.prom; }
@@ -2236,7 +2244,7 @@ var GOOGLE_CLIENT_ID = "999225694231-2mss6tomkc726fute26bc5krj9l94qb4.apps.googl
     return PL.prom = fetch(SZB_API, { method: "POST", body: JSON.stringify({ muvelet: "pipelineOsszesito", token: szbToken(), friss: !!friss }) }).then(function (r) { return r.json(); }).then(function (d) {
       if (d && d.kod === "auth" && !ujra) return FBR.szbBelep().then(function (ok) { PL.betolt = false; if (ok) return plLetolt(true, friss); PL.hiba = "Az elemzés összegző megtekintéséhez lépj ki, majd lépj be újra."; kesz(); });
       if (!d || d.hiba) { if (!PL.adat) PL.hiba = (d && d.hiba) || "Hibás válasz."; else PL.frissHiba = "⚠️ Nem sikerült frissíteni" + (d && d.hiba ? " (" + d.hiba + ")" : "") + " – próbáld újra."; }
-      else { var rejtElotte = eredmenyRejtve(); PL.adat = d; PL.hiba = ""; PL.regi = false; if (rejtElotte !== eredmenyRejtve()) PL.valtott = true; S.frissitve = new Date(); try { localStorage.setItem("fbr_pl_v1", JSON.stringify(d)); } catch (e) {} }
+      else { var rejtElotte = eredmenyRejtve(); PL.adat = d; PL.hiba = ""; PL.regi = false; try { localStorage.setItem("fbr_mindent", d.mindent && !d.rejtve ? "1" : "0"); } catch (e) {} if (rejtElotte !== eredmenyRejtve()) PL.valtott = true; S.frissitve = new Date(); try { localStorage.setItem("fbr_pl_v1", JSON.stringify(d)); } catch (e) {} }
       kesz();
     }).catch(function () { if (PL.adat) PL.frissHiba = "⚠️ Nem sikerült frissíteni (hálózati hiba) – próbáld újra."; else PL.hiba = "Nem sikerült betölteni az elemzés összegző adatait."; kesz(); });
   }
