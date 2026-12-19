@@ -1066,7 +1066,7 @@ function pipelineOsszesito_(en, friss) {
   const celok = sorok_('Célok').map(function (c) { return { munkatars_id: c.munkatars_id, honap: c.honap, cel: c.cel, vallalas: c.vallalas, korrekcio: c.korrekcio || '' }; });
   // Rögzített prezik (csapatépítés) – csak dátum és jelölések, az interjú időpontok nem
   const prezik = sorok_('Prezik').map(function (x) { return [x.munkatars_id, x.datum, x.jelolesek || '']; });
-  let fagy = null; try { fagy = rekordFagyKliens_(); } catch (e) { Logger.log('Rekord fagyasztás hiba: ' + (e && e.message || e)); }
+  let fagy = null; try { if (latMindent_(en)) fagy = rekordFagyKliens_(); } catch (e) { Logger.log('Rekord fagyasztás hiba: ' + (e && e.message || e)); }
   return { munkatarsak: munkatarsak.lista, celok: celok, prezik: prezik, admin: en.szerep === 'admin', mindent: latMindent_(en), ido: munkatarsak.ido, rekordFagy: fagy };
 }
 
