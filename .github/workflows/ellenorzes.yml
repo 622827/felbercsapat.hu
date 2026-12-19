@@ -42,3 +42,5 @@ jobs:
         run: node teszt/frissites.js
       - name: Bedolgozás közös elemzés → Ügyfeleim
         run: node teszt/bedolgozas.js
+      - name: Év végi rekord befagyasztása
+        run: node teszt/rekordfagy.js

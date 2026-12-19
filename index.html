@@ -944,8 +944,10 @@ var GOOGLE_CLIENT_ID = "999225694231-2mss6tomkc726fute26bc5krj9l94qb4.apps.googl
     }
     function bent(v) { var dt = pDatum(v); return !!dt && (!ido || (dt >= ido.tol && dt < ido.ig)); }
     var szemely = {}, csapat = {}, ossz = 0;
-    var KM = plKorrekciok();
-    PL.adat.munkatarsak.forEach(function (m) {
+    var F = PL.adat.rekordFagy, KM = plKorrekciok(F && F.celok);
+    // befagyasztott rekord: a lezáráskor elmentett leadott ES-ek számítanak (sorok: [dátum, …, ES a 7. helyen])
+    var lista = F && F.munkatarsak ? F.munkatarsak.map(function (m) { return { id: m.id, nev: m.nev, csapat: m.csapat, pozicio: m.pozicio, sorok: m.t.map(function (x) { return [x[0], 0, 0, 0, 0, 0, x[1]]; }), leadasok: [] }; }) : PL.adat.munkatarsak;
+    lista.forEach(function (m) {
       var es = 0, perTk = {};
       m.sorok.forEach(function (r) { if (bent(r[0])) { es += r[6] || 0; var t = termHo(pDatum(r[0])); perTk[t] = (perTk[t] || 0) + (r[6] || 0); } });
       (m.leadasok || []).forEach(function (x) { if (bent(x[0])) { es += x[1] || 0; var t = termHo(pDatum(x[0])); perTk[t] = (perTk[t] || 0) + (x[1] || 0); } });
@@ -2695,9 +2697,9 @@ var GOOGLE_CLIENT_ID = "999225694231-2mss6tomkc726fute26bc5krj9l94qb4.apps.googl
     return html;
   }
   /** Havi korrekciók a Célok közül: { munkatars_id: { termelési hónap kulcs (év*12+hó): ES } } */
-  function plKorrekciok() {
+  function plKorrekciok(celok) {
     var o = {};
-    ((PL.adat && PL.adat.celok) || []).forEach(function (x) {
+    (celok || (PL.adat && PL.adat.celok) || []).forEach(function (x) {
       if (x.korrekcio === "" || x.korrekcio == null) return;
       var m = /^(\d{4})-(\d{2})$/.exec(x.honap || ""); if (!m) return;
       (o[x.munkatars_id] = o[x.munkatars_id] || {})[+m[1] * 12 + (+m[2] - 1)] = Number(x.korrekcio) || 0;
