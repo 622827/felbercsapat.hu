@@ -41,6 +41,7 @@ const LAPOK = {
   'Áthúzások': ['munkatars_id', 'kulcs', 'ugyfel', 'ido', 'szerzo'],
   'Prezik': ['id', 'munkatars_id', 'datum', 'jelolt', 'telefon', 'forras', 'eredmeny', 'jegyzet', 'letrehozva', 'szerzo', 'modositva', 'jelolesek'],
   'Vezetőjelöltek': ['munkatars_id', 'nev', 'szint', 'csoportok', 'sorrend', 'letrehozva', 'modositva', 'szerzo'],
+  'Rekord fagyasztás': ['resz', 'adat'],
   'Vezetőjelölti alkalmak': ['id', 'datum', 'cim', 'resztvevok', 'tortent', 'kritika', 'anyagok', 'hatarido', 'megjegyzes', 'letrehozva', 'modositva', 'szerzo'],
   'Brigádok': ['id', 'nev', 'tagok', 'megjegyzes', 'aktiv', 'letrehozva', 'szerzo', 'modositva'],
   'Vizsgák': ['id', 'munkatars_id', 'brigad_id', 'datum', 'cim', 'pontok', 'osszegzes', 'rogzitve', 'szerzo', 'modositva'],
@@ -1065,7 +1066,55 @@ function pipelineOsszesito_(en, friss) {
   const celok = sorok_('Célok').map(function (c) { return { munkatars_id: c.munkatars_id, honap: c.honap, cel: c.cel, vallalas: c.vallalas, korrekcio: c.korrekcio || '' }; });
   // Rögzített prezik (csapatépítés) – csak dátum és jelölések, az interjú időpontok nem
   const prezik = sorok_('Prezik').map(function (x) { return [x.munkatars_id, x.datum, x.jelolesek || '']; });
-  return { munkatarsak: munkatarsak.lista, celok: celok, prezik: prezik, admin: en.szerep === 'admin', mindent: latMindent_(en), ido: munkatarsak.ido };
+  let fagy = null; try { if (latMindent_(en)) fagy = rekordFagyKliens_(); } catch (e) { Logger.log('Rekord fagyasztás hiba: ' + (e && e.message || e)); }
+  return { munkatarsak: munkatarsak.lista, celok: celok, prezik: prezik, admin: en.szerep === 'admin', mindent: latMindent_(en), ido: munkatarsak.ido, rekordFagy: fagy };
+}
+
+/* ---------- Év végi rekord befagyasztása ----------
+ * REKORD_FAGY időpontban (dec. 19. 20:00, budapesti idő) elmentjük a rekordhoz szükséges leadott ES-eket és a havi korrekciókat
+ * a „Rekord fagyasztás” lapra; utána az Év végi rekord fül mindig ebből számol, a később beírt vagy módosított adatok nem számítanak bele.
+ * Az Ügyfeleim és az Eredményjelző továbbra is élőben frissül. Pontos időzítés: egyszeri időzítő (magától létrejön), tartalék: óránkénti futás és az első lekérés. */
+const REKORD_FAGY = '2026-12-19T19:00:00Z';
+const REKORD_LAP = 'Rekord fagyasztás';
+function rekordFagyAdat_() {
+  const l = sorok_(REKORD_LAP);
+  if (!l.length) return null;
+  try { return JSON.parse(l.sort(function (a, b) { return (+a.resz) - (+b.resz); }).map(function (x) { return x.adat; }).join('')); } catch (e) { return null; }
+}
+function rekordFagyaszt_() {
+  if (Date.now() < Date.parse(REKORD_FAGY) || rekordFagyAdat_()) return false;
+  const mt = osszesitoAdat_().lista.map(function (m) {
+    const t = [];
+    m.sorok.forEach(function (r) { if (r[6]) t.push([r[0], r[6]]); });
+    m.leadasok.forEach(function (x) { if (x[1]) t.push([x[0], x[1]]); });
+    return { id: m.id, nev: m.nev, csapat: m.csapat, pozicio: m.pozicio, t: t };
+  });
+  const celok = sorok_('Célok').filter(function (c) { return c.korrekcio !== ''; }).map(function (c) { return { munkatars_id: c.munkatars_id, honap: c.honap, korrekcio: c.korrekcio }; });
+  const json = JSON.stringify({ ido: most_(), fagy: REKORD_FAGY, munkatarsak: mt, celok: celok });
+  const sorok = []; for (let i = 0; i < json.length; i += 40000) sorok.push([String(sorok.length + 1), json.slice(i, i + 40000)]);
+  const lap = lap_(REKORD_LAP);
+  lap.getRange(2, 1, sorok.length, 2).setNumberFormat('@').setValues(sorok);
+  memoTorol_(REKORD_LAP);
+  gyorsTarTorol_('');
+  return true;
+}
+/** Időzítőből / kézzel: a rekord befagyasztása (ha már megvan, nem írja felül). */
+function rekordFagyaszt() { Logger.log(zarral_(rekordFagyaszt_) ? 'Befagyasztva.' : 'Nem kellett (még nincs itt az ideje, vagy már megvan).'); }
+function rekordFagyKliens_() {
+  if (Date.now() < Date.parse(REKORD_FAGY)) { rekordIdozito_(); return null; }
+  let f = rekordFagyAdat_();
+  if (!f) { zarral_(rekordFagyaszt_); f = rekordFagyAdat_(); }
+  return f;
+}
+/** Egyszeri időzítő pontosan a befagyasztás idejére (6 óránként legfeljebb egyszer ellenőrzi). */
+function rekordIdozito_() {
+  const c = CacheService.getScriptCache();
+  if (c.get('rf_idozito')) return;
+  try {
+    const van = ScriptApp.getProjectTriggers().some(function (t) { return t.getHandlerFunction() === 'rekordFagyaszt'; });
+    if (!van) ScriptApp.newTrigger('rekordFagyaszt').timeBased().at(new Date(REKORD_FAGY)).create();
+    c.put('rf_idozito', '1', 21600);
+  } catch (e) { Logger.log('Időzítő hiba: ' + (e && e.message || e)); }
 }
 function osszesitoAdat_() {
   const mt = sorok_('Munkatársak').filter(function (m) { return m.aktiv !== 'nem'; });
@@ -2084,6 +2133,7 @@ function feladatEmlekezteto() {
  */
 function feladatEmlekezteto_() {
   try { zarral_(bdDuplikaciokMind_); } catch (e) { Logger.log('Duplikáció-ellenőrzés hiba: ' + (e && e.message || e)); }
+  try { rekordFagyaszt_(); } catch (e) { Logger.log('Rekord fagyasztás hiba: ' + (e && e.message || e)); }
   const fh = sorok_('Felhasználók').filter(function (u) { return u.aktiv !== 'nem'; });
   const kezi = String(PropertiesService.getScriptProperties().getProperty('FELADAT_EMLEKEZTETO_SZERZOK') || '').split(',').map(emailNorm_).filter(String);
   const szerzok = {};

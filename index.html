@@ -944,8 +944,10 @@ var GOOGLE_CLIENT_ID = "999225694231-2mss6tomkc726fute26bc5krj9l94qb4.apps.googl
     }
     function bent(v) { var dt = pDatum(v); return !!dt && (!ido || (dt >= ido.tol && dt < ido.ig)); }
     var szemely = {}, csapat = {}, ossz = 0;
-    var KM = plKorrekciok();
-    PL.adat.munkatarsak.forEach(function (m) {
+    var F = PL.adat.rekordFagy, KM = plKorrekciok(F && F.celok);
+    // befagyasztott rekord: a lezáráskor elmentett leadott ES-ek számítanak (sorok: [dátum, …, ES a 7. helyen])
+    var lista = F && F.munkatarsak ? F.munkatarsak.map(function (m) { return { id: m.id, nev: m.nev, csapat: m.csapat, pozicio: m.pozicio, sorok: m.t.map(function (x) { return [x[0], 0, 0, 0, 0, 0, x[1]]; }), leadasok: [] }; }) : PL.adat.munkatarsak;
+    lista.forEach(function (m) {
       var es = 0, perTk = {};
       m.sorok.forEach(function (r) { if (bent(r[0])) { es += r[6] || 0; var t = termHo(pDatum(r[0])); perTk[t] = (perTk[t] || 0) + (r[6] || 0); } });
       (m.leadasok || []).forEach(function (x) { if (bent(x[0])) { es += x[1] || 0; var t = termHo(pDatum(x[0])); perTk[t] = (perTk[t] || 0) + (x[1] || 0); } });
@@ -982,6 +984,8 @@ var GOOGLE_CLIENT_ID = "999225694231-2mss6tomkc726fute26bc5krj9l94qb4.apps.googl
     var d = S.data, rh = rekordHonap(d);
     // „Meglepetés” időszak: az Év végi rekord és az Eredményjelző csak adminnak és megfigyelőnek látszik
     var rejt = eredmenyRejtve(); if (rejt) rh = null;
+    // Az Év végi rekord (befagyasztva) a meglepetés után is csak adminnak és megtekintőnek látszik
+    if (!mindentLat()) { rh = null; if (!PL.adat && !PL.betolt && !PL.mkert) { PL.mkert = true; plLetolt(); } }
     var vanPl = !rejt;
     if (meglepetesIdo() && !PL.adat && !PL.betolt) plLetolt();
     // A negyedéves nézet megszűnt: aki azt nézte utoljára, a rekordot (ha nincs, a havit) kapja.
@@ -2323,14 +2327,15 @@ var GOOGLE_CLIENT_ID = "999225694231-2mss6tomkc726fute26bc5krj9l94qb4.apps.googl
   var MEGLEPETES = { tol: new Date(2026, 11, 15), ig: new Date(2026, 11, 21) };
   function meglepetesIdo() { var m = new Date(); return m >= MEGLEPETES.tol && m < MEGLEPETES.ig; }
   // Admin/megfigyelő akkor is látja, ha az összesítő még töltődik vagy nem jött meg (a belépett szerep több helyről is kiderül).
-  function eredmenyRejtve() {
-    if (!meglepetesIdo()) return false;
-    if (PL.adat && PL.adat.rejtve) return true;
-    if (PL.adat && PL.adat.mindent) return false;
-    if (BE.admin || BD.admin || BD.olvaso) return false;
-    try { if (localStorage.getItem("fbr_mindent") === "1") return false; } catch (e) {}
-    return true;
+  /** Admin vagy megtekintő (mindent láthat)? */
+  function mindentLat() {
+    if (PL.adat && PL.adat.rejtve) return false;
+    if (PL.adat && PL.adat.mindent) return true;
+    if (BE.admin || BD.admin || BD.olvaso) return true;
+    try { if (localStorage.getItem("fbr_mindent") === "1") return true; } catch (e) {}
+    return false;
   }
+  function eredmenyRejtve() { return meglepetesIdo() && !mindentLat(); }
   function plLetolt(ujra, friss) {
     // ha épp fut egy (háttér)betöltés, a kért friss betöltés nem veszik el: utána lefut
     if (PL.betolt) { if (friss) PL.kellFriss = true; return PL.prom; }
@@ -2695,9 +2700,9 @@ var GOOGLE_CLIENT_ID = "999225694231-2mss6tomkc726fute26bc5krj9l94qb4.apps.googl
     return html;
   }
   /** Havi korrekciók a Célok közül: { munkatars_id: { termelési hónap kulcs (év*12+hó): ES } } */
-  function plKorrekciok() {
+  function plKorrekciok(celok) {
     var o = {};
-    ((PL.adat && PL.adat.celok) || []).forEach(function (x) {
+    (celok || (PL.adat && PL.adat.celok) || []).forEach(function (x) {
       if (x.korrekcio === "" || x.korrekcio == null) return;
       var m = /^(\d{4})-(\d{2})$/.exec(x.honap || ""); if (!m) return;
       (o[x.munkatars_id] = o[x.munkatars_id] || {})[+m[1] * 12 + (+m[2] - 1)] = Number(x.korrekcio) || 0;
