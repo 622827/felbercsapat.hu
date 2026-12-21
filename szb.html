@@ -123,6 +123,9 @@ var SZB_API = "https://script.google.com/macros/s/AKfycbz-b4P9aSq3he5q8enKIR3jfd
   .pk header { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
   .pk header b { display: block; font-size: 1.05rem; }
   .pk header span { color: var(--muted); font-size: .82rem; }
+  .atvett { display: inline-block; margin-top: 3px; padding: 1px 8px; border-radius: 999px; font-style: normal; font-size: .72rem; font-weight: 700; color: var(--muted); border: 1px solid var(--line, rgba(127,127,127,.35)); }
+  .pk header .atvett { display: table; }
+  td .atvett { margin-left: 6px; }
   .ppk { display: flex; flex-wrap: wrap; gap: 6px; }
   .pp { font-size: .76rem; font-weight: 600; padding: 2px 9px; border-radius: 99px; background: var(--track); color: var(--muted); }
   .pp.ok { background: var(--accent-soft); color: var(--ink); }
@@ -1241,6 +1244,12 @@ var SZB_API = "https://script.google.com/macros/s/AKfycbz-b4P9aSq3he5q8enKIR3jfd
     return { nev: y + ". " + HONAPNEV[m], idoszak: r(tol) + " – " + r(utolso) };
   }
   function pdatum(v) { var m = /^(\d{4})\.\s*(\d{1,2})\.\s*(\d{1,2})/.exec(String(v || "")); return m ? new Date(+m[1], +m[2] - 1, +m[3]) : null; }
+  /** Kilépett munkatárstól átvett ügyfelek: az űrlap „Munkatárs” oszlopában az eredeti név maradt. */
+  var ATVETT = { "zsinka ildiko": "Zsinka Ildikótól átvéve" };
+  function atvettJel(munk) {
+    var k = String(munk || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/\s+/g, " ").trim();
+    return ATVETT[k] ? '<em class="atvett">↪ ' + esc(ATVETT[k]) + "</em>" : "";
+  }
   function rajzolPipe(mtId) {
     var el = $("pipe"), d = P.cache[mtId]; if (!el || !d) return;
     var f = d.fejlec, O = {
@@ -1347,7 +1356,7 @@ var SZB_API = "https://script.google.com/macros/s/AKfycbz-b4P9aSq3he5q8enKIR3jfd
         var tobbi = f.map(function (h, i) { return h && g(r, i) ? "<tr><th>" + esc(h) + "</th><td>" + esc(g(r, i)) + "</td></tr>" : ""; }).join("");
         if (P.szerk === x.idx) return szerkKartya(x, O, f);
         return '<article class="pk' + (kesz ? " kesz" : "") + '" data-idx="' + x.idx + '"><header><div><b>' + esc(g(r, O.ugyfel) || "Névtelen ügyfél") + "</b><span>" + esc(x.d ? x.d.toLocaleDateString("hu-HU", { year: "numeric", month: "short", day: "numeric" }) : g(r, O.datum)) +
-          (g(r, O.tipus) ? " · " + esc(g(r, O.tipus)) : "") + '</span></div><div class="pk-jobb">' + (O.megkotott > -1 ? '<div class="pk-es' + (megk > 0 ? "" : " nulla") + '"><b>' + (megk > 0 ? esc(String(Math.round(megk * 100) / 100).replace(".", ",")) : "0") + "<small>ES</small></b><span>megkötött</span></div>" : "") + '<span class="allapot' + (kesz ? " ok" : "") + '">' + (kesz ? "✓ TA megvalósult" : "Nyitott") + '</span><button type="button" class="gomb halk pk-szerk" data-szerk="1">✏️ Szerkesztés</button>' + (S.en ? '<button type="button" class="gomb halk pk-szerk pk-torol" data-torol="1" title="Ügyfél törlése">🗑 Törlés</button>' : "") + '</div></header>' +
+          (g(r, O.tipus) ? " · " + esc(g(r, O.tipus)) : "") + '</span>' + atvettJel(g(r, O.munk)) + '</div><div class="pk-jobb">' + (O.megkotott > -1 ? '<div class="pk-es' + (megk > 0 ? "" : " nulla") + '"><b>' + (megk > 0 ? esc(String(Math.round(megk * 100) / 100).replace(".", ",")) : "0") + "<small>ES</small></b><span>megkötött</span></div>" : "") + '<span class="allapot' + (kesz ? " ok" : "") + '">' + (kesz ? "✓ TA megvalósult" : "Nyitott") + '</span><button type="button" class="gomb halk pk-szerk" data-szerk="1">✏️ Szerkesztés</button>' + (S.en ? '<button type="button" class="gomb halk pk-szerk pk-torol" data-torol="1" title="Ügyfél törlése">🗑 Törlés</button>' : "") + '</div></header>' +
           '<div class="ppk">' + pont("Hitelesítve", O.hitel) + pont("Tanácsadás időpont", O.taIdo) + pont("Portál admin", O.portal) +
             (O.ajanlas > -1 ? '<span class="pp' + (szamv(g(r, O.ajanlas)) ? " ok" : " nincs") + '">Ajánlás: ' + (esc(g(r, O.ajanlas)) || "0") + (g(r, O.mtAjanlas) ? " + " + esc(g(r, O.mtAjanlas)) + " mt." : "") + "</span>" : "") +
             pont("Fixálva", O.fix) + pont("Kapcsolati tőke", O.kt) + minEll(O.minEll) + pont("Kidolgozva", O.kidolg) + pontRO("TA megvalósult", O.taMeg) + (szamv(g(r, O.megkotott)) > 0 ? pont("CSOB", O.csob) : "") + "</div>" +
@@ -1378,7 +1387,7 @@ var SZB_API = "https://script.google.com/macros/s/AKfycbz-b4P9aSq3he5q8enKIR3jfd
           if (at) nAt++; else sKil += kil;
           sMeg += meg; var spe = specO > -1 ? szamv(g(x.r, specO)) : 0; sSpec += spe;
           function es(v, i) { return i < 0 ? "–" : v ? szamH(v) : '<span class="halv">0</span>'; }
-          return '<tr' + (at ? ' class="athuzva"' : "") + "><td>" + esc(g(x.r, O.ugyfel) || "Névtelen ügyfél") + '</td><td class="szam">' + es(kil, O.kilatas) + '</td><td class="szam' + (meg ? " meg" : "") + '">' + es(meg, O.megkotott) + "</td>" + (specO > -1 ? '<td class="szam' + (spe ? " meg" : "") + '">' + es(spe, specO) + "</td>" : "") + "<td>" + (esc(g(x.r, O.teendo)) || '<span class="halv">–</span>') + "</td>" +
+          return '<tr' + (at ? ' class="athuzva"' : "") + "><td>" + esc(g(x.r, O.ugyfel) || "Névtelen ügyfél") + atvettJel(g(x.r, O.munk)) + '</td><td class="szam">' + es(kil, O.kilatas) + '</td><td class="szam' + (meg ? " meg" : "") + '">' + es(meg, O.megkotott) + "</td>" + (specO > -1 ? '<td class="szam' + (spe ? " meg" : "") + '">' + es(spe, specO) + "</td>" : "") + "<td>" + (esc(g(x.r, O.teendo)) || '<span class="halv">–</span>') + "</td>" +
             '<td class="x"><button type="button" class="xgomb" data-athuz="' + x.idx + '" aria-pressed="' + at + '" aria-label="' + esc(g(x.r, O.ugyfel)) + ' áthúzása" title="' + (at ? "Visszaállítás" : "Áthúzás") + '">' + (at ? "✕" : "") + "</button></td></tr>";
         }).join("") +
         '</tbody><tfoot><tr><th>Összesen' + (nAt ? '<small> (' + nAt + " áthúzott nélkül)</small>" : "") + '</th><th class="szam">' + szamH(sKil) + ' ES</th><th class="szam meg">' + szamH(sMeg) + " ES</th>" + (specO > -1 ? '<th class="szam meg">' + szamH(sSpec) + " ES</th>" : "") + "<th></th><th></th></tr></tfoot></table></div></section>";
