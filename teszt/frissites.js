@@ -117,8 +117,7 @@ async function lep(pg, nev, sel, valtoztat, keres) {
   function leadas(es) { const d = p({ muvelet: 'pipeline', token: A, munkatars_id: mila }), i = d.sorok.findIndex(r => r[3] === 'Ügyfél Egy'); p({ muvelet: 'alkalomUj', token: A, munkatars_id: mila, sor: d.sorszamok[i], kulcs: d.kulcsok[i], ugyfel: 'Ügyfél Egy', datum: '2026-12-03', eredmeny: 'Szerviz', es: String(es), meglevo: 'uj' }); }
   await pg.click('#controls [data-n="pipeline"]'); await pg.waitForTimeout(800);
   await lep(pg, 'Eredményjelző (havi)', '#frissit', () => leadas(111), '111');
-  await pg.click('#controls [data-n="rekord"]'); await pg.waitForTimeout(800);
-  await lep(pg, 'Év végi rekord', '#frissit', () => leadas(222), '');
+  if (await pg.locator('#controls [data-n="rekord"]').count()) hibak.push('Év végi rekord fül még látszik');
   await pg.click('#controls [data-n="meres"]').catch(() => {}); await pg.waitForTimeout(800);
   if (await pg.locator('#frissit').count()) await lep(pg, 'Fiókvezetői mérés', '#frissit', () => {}, '');
   await pg.click('#controls [data-n="bedolgozas"]').catch(() => {}); await pg.waitForTimeout(800);
