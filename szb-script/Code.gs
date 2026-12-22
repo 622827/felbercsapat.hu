@@ -487,8 +487,23 @@ function bdMunkatars_(nev, csapat) {
   return uj;
 }
 /** A munkatárs neve úgy, ahogy az „Összes” lapon (és a saját lapja QUERY-jében) szerepel. */
+/**
+ * A saját lap QUERY-jében szereplő munkatárs-nevek (ahogy az „Összes” B oszlopában állnak). Átvett ügyfeleknél több is lehet
+ * (pl. ={QUERY(… B = 'Zsinka Ildikó'…); QUERY(… B = 'Molnár Andus'…)}): az utolsó a lap gazdájáé, az új sorok ehhez kerülnek.
+ */
+function lapNevek_(lap) {
+  const f = String(lap.getRange(1, 1).getFormula() || ''), re = /B\s*=\s*'([^']+)'/g, ki = [];
+  let t; while ((t = re.exec(f))) ki.push(t[1]);
+  return ki;
+}
+/** Hány sor jelenik meg a saját lapon (az „Összes” sorai közül, amelyek munkatárs-neve a lap QUERY-jében szerepel). */
+function lapSorokSzama_(osszes, oMunk, nevek) {
+  const n = osszes.getLastRow(); if (n < 2) return 0;
+  const k = {}; nevek.forEach(function (x) { k[String(x).trim()] = true; });
+  return osszes.getRange(2, oMunk + 1, n - 1, 1).getValues().filter(function (r) { return k[String(r[0]).trim()]; }).length;
+}
 function bdOsszesNev_(L, m) {
-  if (L.lap) { const t = /B\s*=\s*'([^']+)'/.exec(String(L.lap.getRange(1, 1).getFormula() || '')); if (t) return t[1]; }
+  if (L.lap) { const t = lapNevek_(L.lap); if (t.length) return t[t.length - 1]; }
   return m.nev;
 }
 function bdOszlop_(L, re) { return L.oFej.findIndex(function (h) { return re.test(h); }) + 1; }
@@ -522,7 +537,8 @@ function bdElemzesSzinkron_(bdId, nev, csapat, adat) {
       if (meglevo) { hozzaad_('Bedolgozás elemzések', { elem_id: e.id, bd_id: bdId, munkatars_id: m.id, ugyfel: uj.ugyfel, kulcs: meglevo.kulcs, allapot: 'mt', utolso: '', ido: most_() }); return; }
       let celSajat = 0;
       if (L.lap) {
-        celSajat = bdOsszesSorai_(L, bNev).length + 2;
+        const nv = lapNevek_(L.lap);
+        celSajat = (nv.length > 1 ? lapSorokSzama_(L.osszes, L.oMunk, nv) : bdOsszesSorai_(L, bNev).length) + 2;
         const oszlopN = L.lap.getLastColumn();
         if (oszlopN > L.k && L.lap.getRange(celSajat, L.k + 1, 1, oszlopN - L.k).getValues()[0].some(function (c) { return c !== '' && c !== null && c !== false; })) {
           figyelem = 'A(z) „' + uj.ugyfel + '” elemzést nem tettem át az Ügyfeleim közé, mert a munkatárs lapján az új sor helyén már van kézi adat.'; return;
@@ -1288,15 +1304,12 @@ function pipelineUj_(en, k) {
 
   // A munkatárs neve úgy, ahogy a saját lapja QUERY-je keresi (pl. „Molnár Andus”).
   let bNev = m.nev;
-  if (lap) {
-    const t = /B\s*=\s*'([^']+)'/.exec(String(lap.getRange(1, 1).getFormula() || ''));
-    if (t) bNev = t[1];
-  }
+  const lapNev = lap ? lapNevek_(lap) : [];
+  if (lapNev.length) bNev = lapNev[lapNev.length - 1];
   const urlap = mezok.filter(function (v) { return L.oszl[v.o].hol === 'u'; }), kezi = mezok.filter(function (v) { return L.oszl[v.o].hol === 's'; });
   let celSajat = 0;
   if (lap) {
-    const n = osszes.getLastRow(), bErt = n >= 2 ? osszes.getRange(2, L.oMunk + 1, n - 1, 1).getValues() : [];
-    celSajat = bErt.filter(function (r) { return String(r[0]).trim() === bNev; }).length + 2;   // fejléc + a meglévő sorai után
+    celSajat = lapSorokSzama_(osszes, L.oMunk, lapNev.length ? lapNev : [bNev]) + 2;   // fejléc + a lapon látszó sorok után
     const oszlopN = lap.getLastColumn();
     if (oszlopN > L.k) {
       const kez = lap.getRange(celSajat, L.k + 1, 1, oszlopN - L.k).getValues()[0];
