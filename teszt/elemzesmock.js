@@ -20,7 +20,7 @@ function letrehoz(opt) {
   osszes.d.push(urlapSor(t(5), 'Próba Peti', 'Petra Ügyfele'));
   szemelyes['Teszt Mária'].kezi.push([10, 'nem kell', false, true, 'Hívni', '', false], [0, '', false, false, '', '', false], [5, '', '', '', '', '', ''], ['', '', '', '', '', '', '']);
   szemelyes['Minta Kata'].kezi.push([3, 'no', true, false, 'x', '7', true]);
-  function queryRows(nev) { return [FORM.slice()].concat(osszes.d.slice(1).filter(r => r && r[1] === nev).map(r => r.slice(0, FORM.length))); }
+  function queryRows(nev) { const nevek = Array.isArray(nev) ? nev : [nev]; let o = [FORM.slice()]; nevek.forEach(n => { o = o.concat(osszes.d.slice(1).filter(r => r && r[1] === n).map(r => r.slice(0, FORM.length))); }); return o; }
   function LapO(lap, szemely) {
     const tabla = () => { if (!szemely) return lap.d; const q = queryRows(szemely.qnev); const n = Math.max(q.length, szemely.kezi.length); const out = []; for (let i = 0; i < n; i++) out.push((q[i] || FORM.map(() => '')).concat(szemely.kezi[i] || KEZI.map(() => ''))); return out; };
     const szel = () => szemely ? FORM.length + KEZI.length : OF.length;
@@ -31,8 +31,8 @@ function letrehoz(opt) {
       getDataRange() { const t = tabla(); return { getDisplayValues: () => t.map(r => r.map(fmt)), getValues: () => t.map(r => r.slice()) }; },
       getRange(r, c, nr, nc) { nr = nr || 1; nc = nc || 1; const self = this;
         const get = (disp) => { const t = tabla(), o = []; for (let i = 0; i < nr; i++) { const row = []; for (let j = 0; j < nc; j++) { const v = (t[r - 1 + i] || [])[c - 1 + j]; row.push(disp ? fmt(v) : (v === undefined ? '' : v)); } o.push(row); } return o; };
-        return { setFormula(f) { if (!szemely || r !== 1 || c !== 1) throw new Error('setFormula: ' + r + ',' + c); const t = /B = '([^']+)'/.exec(f); szemely.qnev = t ? t[1] : null; szemely.keplet = f; return this; },
-          getValues: () => get(false), getValue: () => get(false)[0][0], getDisplayValues: () => get(true), deleteCells(dim) { if (!szemely) throw new Error('deleteCells csak saját lapon'); if (dim !== 'ROWS' || c - 1 !== FORM.length) throw new Error('rossz deleteCells: ' + dim + ' ' + c); szemely.kezi.splice(r - 1, nr); }, getFormula: () => szemely && r === 1 && c === 1 ? "=QUERY('Összes'!A:V; \"SELECT * WHERE B = '" + szemely.qnev + "'\"; 1)" : '',
+        return { setFormula(f) { if (!szemely || r !== 1 || c !== 1) throw new Error('setFormula: ' + r + ',' + c); const t = [...f.matchAll(/B = '([^']+)'/g)].map(x => x[1]); szemely.qnev = t.length > 1 ? t : (t[0] || null); szemely.keplet = f; return this; },
+          getValues: () => get(false), getValue: () => get(false)[0][0], getDisplayValues: () => get(true), deleteCells(dim) { if (!szemely) throw new Error('deleteCells csak saját lapon'); if (dim !== 'ROWS' || c - 1 !== FORM.length) throw new Error('rossz deleteCells: ' + dim + ' ' + c); szemely.kezi.splice(r - 1, nr); }, getFormula: () => szemely && r === 1 && c === 1 ? (szemely.keplet || "=QUERY('Összes'!A:V; \"SELECT * WHERE B = '" + szemely.qnev + "'\"; 1)") : '',
           getDataValidation: () => { if (szemely && c - 1 >= FORM.length && CHECK[c - 1 - FORM.length]) return { getCriteriaType: () => 'CHECKBOX', getCriteriaValues: () => [] }; return null; },
           setValue(v) {
             if (typeof v === 'string' && v[0] === '=') throw new Error('KÉPLET: ' + v);
