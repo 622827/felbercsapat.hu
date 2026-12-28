@@ -496,11 +496,15 @@ function lapNevek_(lap) {
   let t; while ((t = re.exec(f))) ki.push(t[1]);
   return ki;
 }
-/** Hány sor jelenik meg a saját lapon (az „Összes” sorai közül, amelyek munkatárs-neve a lap QUERY-jében szerepel). */
-function lapSorokSzama_(osszes, oMunk, nevek) {
-  const n = osszes.getLastRow(); if (n < 2) return 0;
-  const k = {}; nevek.forEach(function (x) { k[String(x).trim()] = true; });
-  return osszes.getRange(2, oMunk + 1, n - 1, 1).getValues().filter(function (r) { return k[String(r[0]).trim()]; }).length;
+/**
+ * A saját lapon a QUERY által megjelenített utolsó ügyfélsor (1-től; csak fejléc esetén 1). Közvetlenül a lapról olvassuk,
+ * így akkor is pontos, ha a lap több nevet fűz össze, vagy a QUERY szűr (pl. dátumra) – az új ügyfél ez alá kerül.
+ */
+function lapUtolsoSor_(lap) {
+  const n = lap.getLastRow(); if (n < 2) return 1;
+  const v = lap.getRange(2, 1, n - 1, 4).getDisplayValues();
+  for (let i = v.length - 1; i >= 0; i--) if (String(v[i][0] || v[i][3] || '').trim() !== '') return i + 2;
+  return 1;
 }
 function bdOsszesNev_(L, m) {
   if (L.lap) { const t = lapNevek_(L.lap); if (t.length) return t[t.length - 1]; }
@@ -537,8 +541,7 @@ function bdElemzesSzinkron_(bdId, nev, csapat, adat) {
       if (meglevo) { hozzaad_('Bedolgozás elemzések', { elem_id: e.id, bd_id: bdId, munkatars_id: m.id, ugyfel: uj.ugyfel, kulcs: meglevo.kulcs, allapot: 'mt', utolso: '', ido: most_() }); return; }
       let celSajat = 0;
       if (L.lap) {
-        const nv = lapNevek_(L.lap);
-        celSajat = (nv.length > 1 ? lapSorokSzama_(L.osszes, L.oMunk, nv) : bdOsszesSorai_(L, bNev).length) + 2;
+        celSajat = lapUtolsoSor_(L.lap) + 1;
         const oszlopN = L.lap.getLastColumn();
         if (oszlopN > L.k && L.lap.getRange(celSajat, L.k + 1, 1, oszlopN - L.k).getValues()[0].some(function (c) { return c !== '' && c !== null && c !== false; })) {
           figyelem = 'A(z) „' + uj.ugyfel + '” elemzést nem tettem át az Ügyfeleim közé, mert a munkatárs lapján az új sor helyén már van kézi adat.'; return;
@@ -1362,7 +1365,7 @@ function pipelineUj_(en, k) {
   const urlap = mezok.filter(function (v) { return L.oszl[v.o].hol === 'u'; }), kezi = mezok.filter(function (v) { return L.oszl[v.o].hol === 's'; });
   let celSajat = 0;
   if (lap) {
-    celSajat = lapSorokSzama_(osszes, L.oMunk, lapNev.length ? lapNev : [bNev]) + 2;   // fejléc + a lapon látszó sorok után
+    celSajat = lapUtolsoSor_(lap) + 1;   // a lapon látszó utolsó ügyfél alá
     const oszlopN = lap.getLastColumn();
     if (oszlopN > L.k) {
       const kez = lap.getRange(celSajat, L.k + 1, 1, oszlopN - L.k).getValues()[0];
