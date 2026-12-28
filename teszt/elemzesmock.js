@@ -5,6 +5,7 @@ const CHECK = { 2: true, 3: true, 6: true }; // kézi oszlopok közül jelölőn
 const fmt = d => d instanceof Date ? d.getFullYear() + '.' + String(d.getMonth() + 1).padStart(2, '0') + '.' + String(d.getDate()).padStart(2, '0') + '. ' + [d.getHours(), d.getMinutes(), d.getSeconds()].map(x => String(x).padStart(2, '0')).join(':') : (v => v === true ? 'TRUE' : v === false ? 'FALSE' : v == null ? '' : String(v))(d);
 function urlapSor(ido, munk, ugyfel, extra) { const r = FORM.map(() => ''); if (urlapSor.extra) r.push(''); r[0] = ido; r[1] = munk; r[3] = ugyfel; r[4] = '06301234567'; Object.assign(r, extra || {}); return r; }
 function letrehoz(opt) {
+  let E;
   opt = opt || {}; urlapSor.extra = !!opt.extra; const OF = opt.extra ? FORM.concat(["Konkrét igény 5.:"]) : FORM;
   const osszes = { nev: 'Összes', d: [OF.slice()] };
   const t = (n) => new Date(2026, 10, n, 10, 0, 0);
@@ -25,11 +26,13 @@ function letrehoz(opt) {
     const szel = () => szemely ? FORM.length + KEZI.length : OF.length;
     return {
       deleteRow(r) { if (szemely) throw new Error('saját lapon sor törlés!'); lap.d.splice(r - 1, 1); },
-      getName: () => szemely ? szemely.nev : lap.nev, getLastRow: () => tabla().length, getLastColumn: () => szel(),
+      getName: () => szemely ? szemely.nev : lap.nev, setName(n) { if (!szemely) throw new Error('setName'); if (lapok.some(l => l !== this && l.getName() === n)) throw new Error('foglalt név'); szemely.nev = n; return this; },
+      isSheetHidden: () => false, showSheet() { return this; }, getLastRow: () => tabla().length, getLastColumn: () => szel(),
       getDataRange() { const t = tabla(); return { getDisplayValues: () => t.map(r => r.map(fmt)), getValues: () => t.map(r => r.slice()) }; },
       getRange(r, c, nr, nc) { nr = nr || 1; nc = nc || 1; const self = this;
         const get = (disp) => { const t = tabla(), o = []; for (let i = 0; i < nr; i++) { const row = []; for (let j = 0; j < nc; j++) { const v = (t[r - 1 + i] || [])[c - 1 + j]; row.push(disp ? fmt(v) : (v === undefined ? '' : v)); } o.push(row); } return o; };
-        return { getValues: () => get(false), getValue: () => get(false)[0][0], getDisplayValues: () => get(true), deleteCells(dim) { if (!szemely) throw new Error('deleteCells csak saját lapon'); if (dim !== 'ROWS' || c - 1 !== FORM.length) throw new Error('rossz deleteCells: ' + dim + ' ' + c); szemely.kezi.splice(r - 1, nr); }, getFormula: () => szemely && r === 1 && c === 1 ? "=QUERY('Összes'!A:V; \"SELECT * WHERE B = '" + szemely.qnev + "'\"; 1)" : '',
+        return { setFormula(f) { if (!szemely || r !== 1 || c !== 1) throw new Error('setFormula: ' + r + ',' + c); const t = /B = '([^']+)'/.exec(f); szemely.qnev = t ? t[1] : null; szemely.keplet = f; return this; },
+          getValues: () => get(false), getValue: () => get(false)[0][0], getDisplayValues: () => get(true), deleteCells(dim) { if (!szemely) throw new Error('deleteCells csak saját lapon'); if (dim !== 'ROWS' || c - 1 !== FORM.length) throw new Error('rossz deleteCells: ' + dim + ' ' + c); szemely.kezi.splice(r - 1, nr); }, getFormula: () => szemely && r === 1 && c === 1 ? "=QUERY('Összes'!A:V; \"SELECT * WHERE B = '" + szemely.qnev + "'\"; 1)" : '',
           getDataValidation: () => { if (szemely && c - 1 >= FORM.length && CHECK[c - 1 - FORM.length]) return { getCriteriaType: () => 'CHECKBOX', getCriteriaValues: () => [] }; return null; },
           setValue(v) {
             if (typeof v === 'string' && v[0] === '=') throw new Error('KÉPLET: ' + v);
@@ -44,7 +47,14 @@ function letrehoz(opt) {
       setValues(v) { v.forEach((row, i) => { sh.d[r - 1 + i] = sh.d[r - 1 + i] || []; row.forEach((x, j) => { if (typeof x === 'string' && /^=/.test(x)) throw new Error('KÉPLET: ' + x); sh.d[r - 1 + i][c - 1 + j] = typeof x === 'string' && x[0] === "'" ? x.slice(1) : x; }); }); return this; },
       getValues() { const o = []; for (let i = 0; i < nr; i++) { const row = []; for (let j = 0; j < nc; j++) row.push(((sh.d[r - 1 + i] || [])[c - 1 + j]) ?? ''); o.push(row); } return o; },
       setFontWeight() { return this; }, setNumberFormat() { return this; } }; } }; return sh; }
-  const ss = { getSheets: () => lapok, getSheetByName: n => lapok.find(l => l.getName() === n) || null, insertSheet: n => { const l = Sima(n); lapok.push(l); return l; } };
-  return { ss, osszes, szemelyes, lapok };
+  if (opt.sablon) {
+    // „Sablon” lap: copyTo-val új saját lap (QUERY nélkül), a kézi fejléccel
+    const sab = { getName: () => 'Sablon', copyTo() { if (!E.sablonAktiv) throw new Error('sablon kikapcsolva'); const sz = { nev: 'Sablon másolata', qnev: null, kezi: [KEZI.slice()] }; szemelyes['#' + Math.random()] = sz; const l = LapO(null, sz); lapok.push(l); return l; },
+      getLastRow: () => 1, getLastColumn: () => 1, getRange() { return { getValues: () => [['']], getDisplayValues: () => [['']] }; } };
+    lapok.push(sab);
+  }
+  const ss = { deleteSheet: l => { const i = lapok.indexOf(l); if (i > -1) lapok.splice(i, 1); }, getSheets: () => lapok, getSheetByName: n => lapok.find(l => l.getName() === n) || null, insertSheet: n => { const l = Sima(n); lapok.push(l); return l; } };
+  E = { ss, osszes, szemelyes, lapok, sablonAktiv: true };
+  return E;
 }
 module.exports = { letrehoz, FORM, KEZI };

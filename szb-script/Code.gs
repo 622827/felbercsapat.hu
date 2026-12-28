@@ -1007,7 +1007,7 @@ function pipelineAdat_(m) {
  * oszl: [{ nev, hol: 'u' (űrlap → „Összes”) | 's' (kézi → saját lap), oc: „Összes” oszlop (1-től), sc: saját lap oszlop (1-től, 0 = nincs) }]
  */
 function elrendezes_(ss, m) {
-  const lap = elemzesLap_(ss, m.nev), osszes = ss.getSheetByName('Összes');
+  const lap = elemzesLap_(ss, m.nev) || sajatLapBiztos_(ss, m), osszes = ss.getSheetByName('Összes');
   if (!osszes) hiba_('Az „Összes” lap nem található.');
   const formN = urlapOszlopSzam_(osszes);
   const oFej = osszes.getRange(1, 1, 1, formN).getDisplayValues()[0].map(fejNorm_);
@@ -1207,6 +1207,59 @@ function pipelineJog_(en, mtId) {
 function elemzesLap_(ss, nev) {
   const cel = nevNorm_(nev);
   return ss.getSheets().filter(function (s) { return s.getName().trim() !== 'Összes' && nevNorm_(s.getName()) === cel; })[0] || null;
+}
+/**
+ * Új munkatárs saját lapja az Elemzés összegzőben: a „Sablon” lap másolata a munkatárs nevével, A1-ben a QUERY-vel
+ * (az „Összes” B oszlopában szereplő névírással, ha már van ott sora). A már rögzített tanácsadásokból kitölti a
+ * „TA megvalósult” és a „Megkötött ES” oszlopot, hogy a meglévő ügyfelek is jól látszódjanak. Ha nincs „Sablon”, nem csinál semmit.
+ */
+function sajatLapBiztos_(ss, m) {
+  try { return sajatLapLetrehoz_(ss, m); } catch (e) { Logger.log('Saját lap létrehozása: ' + (e && e.message || e)); return null; }
+}
+function sajatLapLetrehoz_(ss, m) {
+  const sablon = ss.getSheetByName('Sablon'), osszes = ss.getSheetByName('Összes'), nev = String(m && m.nev || '').trim();
+  if (!sablon || !osszes || !nev || (m.aktiv && m.aktiv === 'nem')) return null;
+  const cel = nevNorm_(nev), n = osszes.getLastRow();
+  const fej = osszes.getRange(1, 1, 1, Math.max(1, osszes.getLastColumn())).getDisplayValues()[0];
+  const oMunk = fej.findIndex(function (h) { return /^munkatárs/i.test(String(h).trim()); });
+  let bNev = nev;
+  if (oMunk > -1 && n >= 2) {
+    const t = osszes.getRange(2, oMunk + 1, n - 1, 1).getValues().map(function (r) { return String(r[0]).trim(); }).filter(function (x) { return x && nevNorm_(x) === cel; });
+    if (t.length) bNev = t[t.length - 1];
+  }
+  let lap;
+  try {
+    lap = sablon.copyTo(ss);
+    lap.setName(nev);
+  } catch (e) {
+    // közben más már létrehozta (vagy foglalt a név): a másolatot eltávolítjuk, és a meglévőt használjuk
+    try { if (lap && lap.getName() !== nev) ss.deleteSheet(lap); } catch (e2) {}
+    return elemzesLap_(ss, nev);
+  }
+  if (lap.isSheetHidden()) lap.showSheet();
+  lap.getRange(1, 1).setFormula("=QUERY('Összes'!A:V; \"SELECT * WHERE B = '" + bNev.replace(/'/g, "''") + "'\"; 1)");
+  SpreadsheetApp.flush();
+  try {
+    const sf = lap.getRange(1, 1, 1, lap.getLastColumn()).getDisplayValues()[0];
+    const iMeg = sf.findIndex(function (h) { return /megval[oó]s[uú]lt/i.test(h); }), iEs = sf.findIndex(function (h) { return /megkötött es/i.test(h); });
+    const iUgyfel = sf.findIndex(function (h) { return /ügyfél neve/i.test(h); });
+    const utolso = lap.getLastRow();
+    if (utolso >= 2 && iUgyfel > -1 && (iMeg > -1 || iEs > -1)) {
+      const alk = {};
+      utoSorok_(ss).filter(function (a) { return a.munkatars_id === m.id; }).forEach(function (a) {
+        const k = a.kulcs + '|' + String(a.ugyfel).trim(), x = alk[k] || (alk[k] = { meg: false, es: 0 });
+        if (a.eredmeny === 'Megvalósult') x.meg = true;
+        x.es += parseFloat(String(a.es).replace(',', '.')) || 0;
+      });
+      const idok = lap.getRange(2, 1, utolso - 1, 1).getValues(), ugyf = lap.getRange(2, iUgyfel + 1, utolso - 1, 1).getDisplayValues();
+      idok.forEach(function (r, i) {
+        const x = alk[idoKulcs_(r[0]) + '|' + String(ugyf[i][0]).trim()]; if (!x) return;
+        if (iMeg > -1 && x.meg) lap.getRange(i + 2, iMeg + 1).setValue(true);
+        if (iEs > -1 && x.es > 0) lap.getRange(i + 2, iEs + 1).setValue(Math.round(x.es * 100) / 100);
+      });
+    }
+  } catch (e) { Logger.log('Saját lap kitöltése: ' + (e && e.message || e)); }
+  return lap;
 }
 /** Az űrlapból jövő oszlopok száma (az „Összes” lap fejléce, alapesetben A–V = 22). */
 function urlapOszlopSzam_(osszes) {

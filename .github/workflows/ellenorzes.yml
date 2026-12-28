@@ -42,3 +42,5 @@ jobs:
         run: node teszt/frissites.js
       - name: Bedolgozás közös elemzés → Ügyfeleim
         run: node teszt/bedolgozas.js
+      - name: Új munkatárs saját lapja
+        run: node teszt/sajatlap.js
